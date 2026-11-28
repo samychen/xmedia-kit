@@ -1,7 +1,7 @@
 import { expOpen } from "./export.js";
 import { renderInspector } from "./inspector.js";
 import { renderLayersPanel, renderFilesPanel, renderSettingsPanel, renderPvSceneTabs } from "./layers.js";
-import { renderSceneList, renderPresetSelect, selectScene } from "./scenes.js";
+import { renderSceneList, renderPresetSelect, selectScenes } from "./scenes.js";
 import { stopPhAnim } from "../preview/playhead.js";
 import { fitPreview } from "../preview/zoom.js";
 import { api } from "../shared/api-client.js";
@@ -72,7 +72,11 @@ export function refresh(keepSpec, focusIdx, seekTime, playback) {
       }).join("");
     }
     renderFindings(s.findings);
-    if (focusIdx >= 0 && state.scenes[focusIdx]) selectScene(focusIdx, false);
+    if (focusIdx >= 0 && state.scenes[focusIdx]) {
+      var focused = Array.from(tlSelected);
+      if (!focused.includes(focusIdx)) focused.push(focusIdx);
+      selectScenes(focused, focusIdx, false);
+    }
     pendingSeek = typeof seekTime === "number" && isFinite(seekTime)
         ? seekTime
         : focusIdx >= 0 && state.scenes[focusIdx]
@@ -82,7 +86,10 @@ export function refresh(keepSpec, focusIdx, seekTime, playback) {
     // iframe 重载期间没有状态上报，先收住合成层过渡，避免游标跑向终点。
     if (phAnim) stopPhAnim(phVisual);
     playing = false;
-    $("pv").src = "/preview?embed=1&t=" + Date.now();
+    // 代际 token：旧文档的迟到消息带旧 t=，父页按 token 丢弃。不能用
+    // window 身份判新旧——WebKit 同源导航复用 Window 对象（实测）。
+    pvToken = String(Date.now());
+    $("pv").src = "/preview?embed=1&t=" + pvToken;
   });
 }
 var persistQueue = Promise.resolve();

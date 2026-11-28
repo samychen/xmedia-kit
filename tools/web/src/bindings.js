@@ -1,11 +1,11 @@
 import { $ } from "./shared/dom.js";
-import { pvCmd, renderAudioBtn, seekTo, unlockPreviewAudio } from "./preview/driver.js";
+import { pvCmd, renderAudioBtn, seekTo, unlockPreviewAudio, updatePlayhead } from "./preview/driver.js";
 import { phFrame } from "./preview/playhead.js";
 import { fitPreview } from "./preview/zoom.js";
 import { ICON } from "./shared/icons.js";
 import { fps } from "./shared/time.js";
 import { clearRange, pushRange, rangeOpen, syncRangeUI } from "./timeline/range.js";
-import { fitTimeline, zoomTimeline, zoomToScene } from "./timeline/render.js";
+import { renderTimeline, zoomTimeline } from "./timeline/render.js";
 import { splitAtPlayhead } from "./timeline/trim.js";
 import { tplRender } from "./panels/templates.js";
 import { brandRender } from "./panels/brand.js";
@@ -79,15 +79,43 @@ $("tl-last").onclick = function () {
 $("tl-prevf").onclick = function () { pvCmd("step", -1); };
 $("tl-nextf").onclick = function () { pvCmd("step", 1); };
 $("tl-play").onclick = function () { pvCmd("toggle"); };
-$("tl-fit").onclick = fitTimeline;
+$("tl-add-track").onclick = function () {
+  var maxTrack = 0;
+  (state.spec.scenes || []).forEach(function (sc) {
+    maxTrack = Math.max(maxTrack, Number(sc.track) || 0);
+  });
+  tlDropTrack = maxTrack + 1;
+  renderTimeline();
+};
 $("tl-zoom-in").onclick = function () { zoomTimeline(1.4); };
 $("tl-zoom-out").onclick = function () { zoomTimeline(1 / 1.4); };
-$("tl-zoom-sel").onclick = function () { zoomToScene(selIdx); };
+/* 缩放滑杆：百分比相对「适配窗口」基准（tlFitPPS），与 ± 按钮走同一条
+   zoomTimeline 通道，钳制与 UI 回写都只有一处。 */
+$("tl-zoom-slider").addEventListener("input", function () {
+  var pct = Math.max(10, Math.min(1000, Number(this.value) || 100));
+  zoomTimeline((tlFitPPS || tlPPS) * pct / 100 / tlPPS);
+});
 $("tl-split").onclick = function () { splitAtPlayhead(); };
 /* 区间：拖拽框选 / 两端把手 / 区间内播放与循环。 */
 $("tl-range-mode").onclick = function () {
   tlRangeMode = !tlRangeMode;
+  if (tlRangeMode) tlMarqueeMode = false;
   syncRangeUI();
+  $("tl-marquee-mode").classList.toggle("on", tlMarqueeMode);
+  $("timeline").classList.toggle("marquee-mode", tlMarqueeMode);
+};
+$("tl-marquee-mode").onclick = function () {
+  tlMarqueeMode = !tlMarqueeMode;
+  if (tlMarqueeMode) tlRangeMode = false;
+  syncRangeUI();
+  $("timeline").classList.toggle("marquee-mode", tlMarqueeMode);
+  this.classList.toggle("on", tlMarqueeMode);
+};
+$("tl-follow").onclick = function () {
+  tlFollow = !tlFollow;
+  this.classList.toggle("on", tlFollow);
+  this.textContent = tlFollow ? "跟随" : "已暂停";
+  if (tlFollow && playing) updatePlayhead(phVisual, state.duration);
 };
 $("tl-range-play").onclick = function () {
   if (!rangeOpen()) return;

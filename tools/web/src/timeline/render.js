@@ -1,4 +1,4 @@
-import { selectScene } from "../panels/scenes.js";
+import { selectScene, selectScenes, addSceneAfter } from "../panels/scenes.js";
 import { seekTo, updatePlayhead } from "../preview/driver.js";
 import { startPhAnim } from "../preview/playhead.js";
 import { log, $ } from "../shared/dom.js";
@@ -7,12 +7,18 @@ import { fmtTime, fps } from "../shared/time.js";
 import {
   TRACKS, capSegments, capTrackSub, hashSeed, loadThumbsForClip,
   loadWaveForClip, mk, sceneTexts, snapDetail, snapRangeDetail,
-  snapTime, stripHTML, waveSVG
+  snapTime, stripHTML, timelineOverlaps, waveSVG
 } from "./model.js";
 import { applyRangeGeom, ensureRangeOverlay, startRangeDrag, syncRangeUI } from "./range.js";
-import { moveClipToTrack, reorderTo, splitScene, trimCommit, trimLeftCommit } from "./trim.js";
+import {
+  deleteCaptionSegment, moveClipToTrack, moveGroupToTrack, reorderGroupTo,
+  reorderTo, splitScene, trimCommit, trimLeftCommit
+} from "./trim.js";
 
 /* ---------------- 视觉辅助：磁吸线 / 浮动 HUD / 自动滚屏 / iframe 隔离 ---------------- */
+/*  lane 尾部留白：容纳轨尾「+ 新增场景」按钮，fit 时不产生横向滚动。 */
+var TL_TAIL = 26;
+
 function dragShield(on) {
   document.body.classList.toggle("tl-dragging", !!on);
 }
@@ -63,6 +69,16 @@ function hideDragOverlays() {
   document.querySelectorAll(".tl-row.drop-target").forEach(function (r) {
     r.classList.remove("drop-target");
   });
+}
+
+/* 当前最大场景轨号（含待投放空轨 tlDropTrack）——新轨道插入位 = 此值 + 1。 */
+function maxSceneTrack() {
+  var m = 0;
+  (state.spec.scenes || []).forEach(function (sc) {
+    m = Math.max(m, Number(sc.track) || 0);
+  });
+  if (tlDropTrack != null) m = Math.max(m, Number(tlDropTrack) || 0);
+  return m;
 }
 
 function makeAutoScroller(onScrollTick, canExpandRight) {
@@ -140,6 +156,32 @@ function dropInfoTrack0(t, dragIdx) {
   };
 }
 
+function dropInfoTrack0Group(t, indices) {
+  var specs = (state.spec && state.spec.scenes) || [];
+  var sc = state.scenes || [];
+  var excluded = new Set(indices);
+  var seq = [];
+  for (var i = 0; i < sc.length; i++) {
+    var sp = specs[i] || {};
+    if (excluded.has(i) || (Number(sp.track) || 0) !== 0 || sp.start !== undefined) continue;
+    seq.push({ idx: i, start: sc[i].start || 0, dur: sc[i].dur || 0 });
+  }
+  var ord = 0;
+  for (var j = 0; j < seq.length; j++) {
+    var item = seq[j];
+    if (t < item.start + item.dur / 2) {
+      return { target: item.idx, ord: ord + 1, lineX: item.start * tlPPS };
+    }
+    ord++;
+  }
+  var last = seq.length ? seq[seq.length - 1] : null;
+  return {
+    target: specs.length,
+    ord: ord + 1,
+    lineX: last ? (last.start + last.dur) * tlPPS : 0
+  };
+}
+
 /* 单个场景 clip 构建（多轨各行共用）。 */
 function buildSceneClip(idx, lane, tr) {
   var spec = (state.spec.scenes || [])[idx] || {};
@@ -150,7 +192,7 @@ function buildSceneClip(idx, lane, tr) {
   var total = Math.max(state.duration || (s.start + s.dur), 0.1);
   var w = Math.max(14, s.dur * tlPPS);
   var b = mk("div", "clip scene" + (locked ? " locked" : "") +
-             (idx === selIdx ? " sel" : ""));
+             (tlSelected.has(idx) || (!tlSelected.size && idx === selIdx) ? " sel" : ""));
   b.dataset.idx = String(idx);
   b.dataset.seq = ((Number(spec.track) || 0) === 0 && spec.start === undefined) ? "1" : "0";
   b.style.left = (s.start * tlPPS) + "px";
@@ -171,7 +213,6 @@ function buildSceneClip(idx, lane, tr) {
   b.addEventListener("dblclick", function (ev) {
     if (ev.target.closest(".trim")) return;
     selectScene(idx, false);
-    zoomToScene(idx);
   });
 
   // 右键 = 在播放头处切开这一段
@@ -187,9 +228,17 @@ function buildSceneClip(idx, lane, tr) {
 
   /* ---------- 1. 片段主体拖动（水平重排 / 自由平移 / 跨轨投放） ---------- */
   b.addEventListener("pointerdown", function (e) {
-    if (e.button !== 0 || e.shiftKey || tlRangeMode) return;
+    if (e.button !== 0) return;
     if (e.target.closest(".trim") || e.target.closest(".cmt-badge")) return;
     e.stopPropagation();
+    if (tlRangeMode) { startRangeDrag(e); return; }
+    if (e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) {
+      e.preventDefault();
+      var nextSel = new Set(tlSelected.size ? tlSelected : [selIdx]);
+      if (e.altKey) nextSel.delete(idx); else nextSel.add(idx);
+      selectScenes(Array.from(nextSel), nextSel.has(idx) ? idx : selIdx, false);
+      return;
+    }
 
     var pid = e.pointerId;
     var px0 = e.clientX, py0 = e.clientY;
@@ -204,6 +253,28 @@ function buildSceneClip(idx, lane, tr) {
     var curTargetTrack = Number(tr);
     var curDropInfo = null;
     var curOverlayStart = s.start;
+    var groupIndices = tlSelected.size > 1 && tlSelected.has(idx)
+      ? Array.from(tlSelected).sort(function (a, b2) { return a - b2; }) : null;
+    var groupEls = [];
+    if (groupIndices) {
+      var groupTrack = Number(tr);
+      var groupKind = null;
+      var groupUniform = groupIndices.every(function (i) {
+        var sp = (state.spec.scenes || [])[i] || {};
+        var kind = sp.start !== undefined ? "positioned" : "sequential";
+        if (groupKind === null) groupKind = kind;
+        return Number(sp.track || 0) === groupTrack && kind === groupKind;
+      });
+      if (!groupUniform) groupIndices = null;
+      else {
+        groupEls = groupIndices.map(function (i) {
+          return lane.querySelector('.clip.scene[data-idx="' + i + '"]');
+        }).filter(Boolean);
+      }
+    }
+
+    // 主轨显式 start 的单片段：同轨拖拽是自由时间移动（保留空隙），不走顺序重排。
+    var mainFreeDrag = !groupIndices && Number(tr) === 0 && spec.start !== undefined;
 
     if (b.setPointerCapture && pid !== undefined) {
       try { b.setPointerCapture(pid); } catch { /* ignore */ }
@@ -225,15 +296,35 @@ function buildSceneClip(idx, lane, tr) {
       if (!dragging) {
         dragging = true;
         b.classList.add("dragging");
+        if (groupEls.length) groupEls.forEach(function (el) { el.classList.add("dragging"); });
         dragShield(true);
       }
-      b.style.transform = "translate3d(" + (dx + dScroll) + "px, " + dy + "px, 0)";
+      if (groupEls.length) {
+        groupEls.forEach(function (el) {
+          el.style.transform = "translate3d(" + (dx + dScroll) + "px, " + dy + "px, 0)";
+        });
+      } else {
+        b.style.transform = "translate3d(" + (dx + dScroll) + "px, " + dy + "px, 0)";
+      }
 
       var over = document.elementFromPoint(e2.clientX, e2.clientY);
       var lane2 = over && over.closest ? over.closest(".tl-lane[data-kind='scene']") : null;
+      var zone = over && over.closest ? over.closest(".tl-lane[data-newtrack='1']") : null;
+      if (!lane2 && !zone) {
+        // 向下拖过最后一条场景轨（进入字幕/音频区）→ 新轨道插入位，对齐 HyperFrames "+ New track"
+        var lastBottom = -Infinity;
+        document.querySelectorAll(".tl-lane[data-kind='scene']").forEach(function (el) {
+          lastBottom = Math.max(lastBottom, el.getBoundingClientRect().bottom);
+        });
+        var z = document.querySelector(".tl-lane[data-newtrack='1']");
+        if (z && e2.clientY > lastBottom) zone = z;
+      }
+      var newTrack = null;
+      if (zone) { newTrack = maxSceneTrack() + 1; lane2 = zone; }
       if (!lane2) lane2 = activeLane || lane;
       activeLane = lane2;
-      var t2 = lane2 && lane2.dataset.track !== undefined ? Number(lane2.dataset.track) : Number(tr);
+      var t2 = newTrack != null ? newTrack
+        : (lane2 && lane2.dataset.track !== undefined ? Number(lane2.dataset.track) : Number(tr));
       curTargetTrack = t2;
 
       clearVisualTargets();
@@ -241,14 +332,17 @@ function buildSceneClip(idx, lane, tr) {
 
       var laneRect = lane2.getBoundingClientRect();
       var cursorT = (e2.clientX - laneRect.left) / tlPPS;
-      if (t2 === 0) {
+      if (t2 === 0 && !mainFreeDrag) {
         showSnapGuide(null, null);
-        curDropInfo = dropInfoTrack0(cursorT, idx);
+        curDropInfo = groupIndices
+          ? dropInfoTrack0Group(cursorT, groupIndices)
+          : dropInfoTrack0(cursorT, idx);
         dropLine = mk("div", "drop-line");
         dropLine.style.left = curDropInfo.lineX + "px";
         lane2.appendChild(dropLine);
         showDragHud(e2.clientX, laneRect.top,
-          "主轨 · 移至第 " + curDropInfo.ord + " 位 (" + s.dur.toFixed(2) + "s)");
+          (groupIndices ? "组移动 " + groupIndices.length + " 个 · " : "主轨 · ") +
+          "移至第 " + curDropInfo.ord + " 位 (" + s.dur.toFixed(2) + "s)");
       } else {
         var rawStart = Math.max(0, (e2.clientX - laneRect.left - grabOffPx) / tlPPS);
         var res = e2.altKey
@@ -261,7 +355,10 @@ function buildSceneClip(idx, lane, tr) {
         lane2.appendChild(ghost);
         showSnapGuide(res.snapTime, res.snapType);
         showDragHud(e2.clientX, laneRect.top,
-          "叠加轨 " + t2 + " · @" + res.start.toFixed(2) + "s" +
+          (groupIndices ? "组移动 " + groupIndices.length + " 个 · "
+            : (mainFreeDrag && t2 === 0) ? "主轨 · "
+            : (newTrack != null ? "新叠加轨 " : "叠加轨 ") + t2 + " · ") +
+          "@" + res.start.toFixed(2) + "s" +
           (res.snapType === "playhead" ? " [吸附播放头]" : res.snapType === "edge" ? " [吸附边]" : ""));
       }
     }
@@ -284,6 +381,10 @@ function buildSceneClip(idx, lane, tr) {
       window.removeEventListener("keydown", onKey, true);
       b.classList.remove("dragging");
       b.style.transform = "";
+      groupEls.forEach(function (el) {
+        el.classList.remove("dragging");
+        el.style.transform = "";
+      });
       clearVisualTargets();
       hideDragOverlays();
     }
@@ -310,7 +411,13 @@ function buildSceneClip(idx, lane, tr) {
         return;
       }
       if (curTargetTrack === 0) {
-        if (curDropInfo) reorderTo(idx, curDropInfo.target);
+        if (mainFreeDrag) moveClipToTrack(idx, 0, curOverlayStart);
+        else if (curDropInfo) {
+          if (groupIndices) reorderGroupTo(groupIndices, curDropInfo.target, idx);
+          else reorderTo(idx, curDropInfo.target);
+        }
+      } else if (groupIndices) {
+        moveGroupToTrack(groupIndices, curTargetTrack, curOverlayStart - s.start);
       } else {
         moveClipToTrack(idx, curTargetTrack, curOverlayStart);
       }
@@ -471,8 +578,9 @@ function buildSceneClip(idx, lane, tr) {
            (typeof spec.video === "object" ? Number(spec.video.from) || 0 : 0))
         : 0;
       var isPositioned = spec.start !== undefined || (Number(spec.track) || 0) !== 0;
-      var minStart = isPositioned ? 0 : Math.max(-origVideoFrom, -60);
-      if (isPositioned && spec.video) minStart = Math.max(0, origStart - origVideoFrom);
+      var minStart = isPositioned
+        ? (spec.video ? Math.max(0, origStart - origVideoFrom) : 0)
+        : origStart;
       var maxStart = origEnd - 0.3;
 
       var curStart = origStart;
@@ -490,21 +598,17 @@ function buildSceneClip(idx, lane, tr) {
       function evalLeft(e2) {
         var dScroll = scEl ? (scEl.scrollLeft - scroll0) : 0;
         var rawStart = Math.max(minStart, Math.min(maxStart, origStart + (e2.clientX - px0 + dScroll) / tlPPS));
-        if (!isPositioned && spec.video) {
-          rawStart = Math.max(origStart - origVideoFrom, rawStart);
-        }
+        if (!isPositioned) rawStart = Math.max(origStart, rawStart);
         var res = e2.altKey
           ? { time: rawStart, snapped: false, type: null }
           : snapDetail(rawStart, idx, maxStart);
         var snapped = Math.max(minStart, Math.min(maxStart, res.time));
-        if (!isPositioned && spec.video) {
-          snapped = Math.max(origStart - origVideoFrom, snapped);
-        }
+        if (!isPositioned) snapped = Math.max(origStart, snapped);
         curStart = snapped;
         curDelta = curStart - origStart;
         curDur = Math.max(0.3, origEnd - curStart);
 
-        b.style.left = (Math.max(0, curStart) * tlPPS) + "px";
+        b.style.left = ((isPositioned ? curStart : origStart) * tlPPS) + "px";
         b.style.width = Math.max(14, curDur * tlPPS) + "px";
         if (durLabel) durLabel.textContent = curDur.toFixed(2) + "s";
 
@@ -614,12 +718,15 @@ export function trackHead(td, sub, val) {
   return h;
 }
 
-export function fitTimeline() {
-  var view = Math.max(240, $("timeline").clientWidth - HEAD_W - 16);
-  tlFitPPS = view / Math.max(state.duration, 0.1);
-  tlPPS = Math.max(12, Math.min(600, tlFitPPS));
-  tlFitted = true;
-  renderTimeline();
+/* 缩放 UI 回写：滑杆与百分比标签是同一状态（tlPPS / tlFitPPS）的两个视图，
+   统一在一处同步；滑杆正被拖动时不回写滑杆，避免与用户手势打架。 */
+function syncZoomUI() {
+  var pct = Math.round(tlPPS / (tlFitPPS || tlPPS) * 100);
+  $("tl-zoom-label").textContent = pct + "%";
+  var sl = $("tl-zoom-slider");
+  if (sl && document.activeElement !== sl) {
+    sl.value = String(Math.max(10, Math.min(1000, pct)));
+  }
 }
 
 /* 以指针位置为锚点缩放时间轴（未传入 clientX 时退回视口中点） */
@@ -633,39 +740,27 @@ export function zoomTimeline(factor, clientX) {
   tlPPS = Math.max(12, Math.min(600, tlPPS * factor));
   renderTimeline();
   sc.scrollLeft = Math.max(0, HEAD_W + anchor * tlPPS - vpX);
-  $("tl-zoom-label").textContent =
-      Math.round(tlPPS / (tlFitPPS || tlPPS) * 100) + "%";
-}
-
-/* 放大到某个片段：让该片段占据视图约 70%，便于精细裁剪 / 编辑短素材。 */
-export function zoomToScene(idx) {
-  var s = state.scenes[idx];
-  if (!s) return;
-  var view = Math.max(240, $("timeline").clientWidth - HEAD_W - 16);
-  var want = (view * 0.7) / Math.max(s.dur, 0.1);
-  tlPPS = Math.max(12, Math.min(600, want));
-  tlFitted = true;
-  renderTimeline();
-  var sc = $("tl-scroll");
-  var center = HEAD_W + (s.start + s.dur / 2) * tlPPS;
-  sc.scrollLeft = Math.max(0, center - sc.clientWidth / 2);
+  syncZoomUI();
 }
 
 export function renderTimeline() {
+  tlSelected = new Set(Array.from(tlSelected).filter(function (idx) {
+    return Number.isInteger(idx) && idx >= 0 && idx < state.spec.scenes.length;
+  }));
+  if (selIdx >= 0 && !tlSelected.has(selIdx)) tlSelected = new Set([selIdx]);
   var total = Math.max(state.duration, 0.1);
   if (!tlFitted) {
-    var view = Math.max(240, $("timeline").clientWidth - HEAD_W - 16);
+    var view = Math.max(240, $("timeline").clientWidth - HEAD_W - 16 - TL_TAIL);
     tlFitPPS = view / total;
     tlPPS = Math.max(12, Math.min(600, tlFitPPS));
     tlFitted = true;
   }
-  var cw = Math.max(220, Math.round(total * tlPPS));
+  var cw = Math.max(220, Math.round(total * tlPPS) + TL_TAIL);
   var grid = $("tl-grid");
   grid.style.width = (HEAD_W + cw) + "px";
   grid.replaceChildren();
   lastTcHtml = lastLabel = lastBadge = lastTlTc = "";
-  $("tl-zoom-label").textContent =
-      Math.round(tlPPS / (tlFitPPS || tlPPS) * 100) + "%";
+  syncZoomUI();
 
   /* 标尺：主刻度间隔随缩放自适应，次刻度取 1/5。 */
   var rulerRow = mk("div", "tl-row ruler-row");
@@ -697,9 +792,8 @@ export function renderTimeline() {
         var tr = Number(((state.spec.scenes || [])[idx] || {}).track) || 0;
         (vTracks[tr] = vTracks[tr] || []).push(idx);
       });
-      ["0", "1"].forEach(function (tr) {
-        vTracks[tr] = vTracks[tr] || [];
-      });
+      if (tlDropTrack != null) vTracks[tlDropTrack] = vTracks[tlDropTrack] || [];
+      var overlaps = timelineOverlaps(state.spec, state.scenes);
       var vKeys = Object.keys(vTracks).sort(function (a, b) { return Number(a) - Number(b); });
       vKeys.forEach(function (tr, vi) {
         var row2 = mk("div", "tl-row v-scene" + (vi % 2 ? " alt" : "") +
@@ -719,10 +813,74 @@ export function renderTimeline() {
         grid.appendChild(row2);
         if (!vTracks[tr].length) {
           lane.appendChild(mk("div", "lane-hint",
-            "＋ 拖片段到此轨自由放置时间（叠加层），或从「对话」追加场景"));
+            "拖片段到此轨自由放置时间（叠加层），或从「对话」追加场景"));
         }
-        vTracks[tr].forEach(function (idx) { buildSceneClip(idx, lane, tr); });
+        vTracks[tr].forEach(function (idx) {
+          buildSceneClip(idx, lane, tr);
+        });
+        var ordered = vTracks[tr].slice().sort(function (a, b) {
+          return (state.scenes[a].start || 0) - (state.scenes[b].start || 0);
+        });
+        ordered.forEach(function (idx, i) {
+          var clip = lane.querySelector('.clip.scene[data-idx="' + idx + '"]');
+          var meta = state.scenes[idx];
+          if (!clip || !meta) return;
+          var prev = i > 0 ? state.scenes[ordered[i - 1]] : null;
+          var next = i + 1 < ordered.length ? state.scenes[ordered[i + 1]] : null;
+          if (prev && Math.abs(meta.start - (prev.start + prev.dur)) < 0.02) {
+            clip.classList.add("joined-left");
+          }
+          if (next && Math.abs(next.start - (meta.start + meta.dur)) < 0.02) {
+            clip.classList.add("joined-right");
+          }
+        });
+        overlaps.forEach(function (ov) {
+          var fromTrack = Number(((state.spec.scenes || [])[ov.from] || {}).track) || 0;
+          if (fromTrack !== Number(tr)) return;
+          var band = mk("div", "tl-overlap");
+          band.dataset.from = String(ov.from);
+          band.dataset.to = String(ov.to);
+          band.style.left = (ov.start * tlPPS) + "px";
+          band.style.width = Math.max(3, ov.dur * tlPPS) + "px";
+          band.title = "重叠转场 · " + ov.type + " · " + ov.dur.toFixed(2) + "s";
+          band.appendChild(mk("span", "fx-badge", "fx · " + ov.dur.toFixed(2) + "s"));
+          lane.appendChild(band);
+        });
+        // 轨尾「+」：仅每条轨道最后一个场景之后一个，点击在该轨末尾追加场景。
+        var lastIdx = ordered.length ? ordered[ordered.length - 1] : -1;
+        var endSec = lastIdx >= 0
+          ? (state.scenes[lastIdx].start || 0) + (state.scenes[lastIdx].dur || 0) : 0;
+        var addEnd = mk("button", "tl-add-end", "+");
+        addEnd.type = "button";
+        addEnd.dataset.track = tr;
+        addEnd.dataset.idx = String(lastIdx);
+        addEnd.style.left = (endSec * tlPPS + 4) + "px";
+        addEnd.title = !vTracks[tr].length
+          ? "在叠加轨 " + tr + " 新增首个场景"
+          : (tr === "0" ? "在主轨末尾新增场景" : "在叠加轨 " + tr + " 末尾新增场景");
+        addEnd.setAttribute("aria-label", addEnd.title);
+        addEnd.addEventListener("click", function (e) {
+          e.stopPropagation();
+          addSceneAfter(lastIdx, "text", Number(tr));
+        });
+        lane.appendChild(addEnd);
       });
+      // 新轨道插入区（对齐 HyperFrames "+ New track"）：场景轨末尾、字幕/音频之前。
+      // 向下拖片段到此（或越过场景轨末尾）即创建新叠加轨，字幕/音频行随之下移。
+      var zoneTr = maxSceneTrack() + 1;
+      var zoneRow = mk("div", "tl-row v-scene new-track-row");
+      zoneRow.dataset.kind = "newtrack";
+      zoneRow.appendChild(mk("div", "tl-head",
+        '<div class="h-name"><span class="dis">＋</span><span>新轨道</span></div>' +
+        '<div class="h-sub">拖片段到此创建叠加轨 ' + zoneTr + "</div>"));
+      var zoneLane = mk("div", "tl-lane new-track-lane");
+      zoneLane.style.width = cw + "px";
+      zoneLane.dataset.kind = "newtrack";
+      zoneLane.dataset.newtrack = "1";
+      zoneLane.appendChild(mk("div", "lane-hint",
+        "＋ 拖片段到此创建新叠加轨（字幕 / 音频自动下移）"));
+      zoneRow.appendChild(zoneLane);
+      grid.appendChild(zoneRow);
       return;
     }
 
@@ -747,12 +905,28 @@ export function renderTimeline() {
         segs.forEach(function (seg) {
           var a = Math.max(0, Number(seg.start) || 0);
           var z = Math.max(a + 0.05, Number(seg.end) || a + 0.05);
-          var b = mk("div", "clip caption locked");
+          var b = mk("div", "clip caption locked" +
+                     (capSelected === seg ? " sel" : ""));
           b.style.left = (a * tlPPS) + "px";
           b.style.width = Math.max(10, (z - a) * tlPPS) + "px";
-          b.textContent = String(seg.text).slice(0, 90);
-          b.title = fmtTime(a) + " – " + fmtTime(z) + " · " + seg.text;
-          b.onclick = function () { seekTo(a + 0.01); };
+          b.appendChild(document.createTextNode(String(seg.text).slice(0, 90)));
+          b.title = fmtTime(a) + " – " + fmtTime(z) + " · " + seg.text +
+                    " · 点选后 × 或 Delete 删除";
+          b.onclick = function () {
+            capSelected = seg;
+            lane.querySelectorAll(".clip.caption.sel").forEach(function (x) {
+              x.classList.remove("sel");
+            });
+            b.classList.add("sel");
+            seekTo(a + 0.01);
+          };
+          var del = mk("span", "cap-del", "×");
+          del.title = "删除此字幕段";
+          del.onclick = function (ev) {
+            ev.stopPropagation();
+            deleteCaptionSegment(seg);
+          };
+          b.appendChild(del);
           lane.appendChild(b);
         });
       } else {
@@ -804,6 +978,94 @@ export function renderTimeline() {
   if (playing) startPhAnim(phVisual);
 }
 
+/* ---------------- 框选工具：4px 阈值后按片段矩形交叠选择 ---------------- */
+(function () {
+  $("timeline").addEventListener("pointerdown", function (ev) {
+    if (!tlMarqueeMode || ev.button !== 0) return;
+    if (ev.target.closest(".tl-head") || ev.target.closest(".trim") ||
+        ev.target.closest(".tl-ih") || ev.target.closest(".tl-add-end")) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    var pid = ev.pointerId;
+    var tl = $("timeline");
+    if (tl.setPointerCapture && pid !== undefined) {
+      try { tl.setPointerCapture(pid); } catch { /* ignore */ }
+    }
+    var additive = ev.shiftKey || ev.metaKey || ev.ctrlKey;
+    var subtract = ev.altKey;
+    var base = additive || subtract ? new Set(tlSelected) : new Set();
+    var box = mk("div", "tl-marquee");
+    box.style.display = "none";
+    document.body.appendChild(box);
+    var x0 = ev.clientX, y0 = ev.clientY, moved = false;
+    var targetClip = ev.target.closest(".clip.scene");
+    var primary = selIdx;
+    document.body.classList.add("tl-dragging");
+
+    function preview(x1, y1) {
+      var left = Math.min(x0, x1), top = Math.min(y0, y1);
+      var right = Math.max(x0, x1), bottom = Math.max(y0, y1);
+      box.style.display = "block";
+      box.style.left = left + "px";
+      box.style.top = top + "px";
+      box.style.width = (right - left) + "px";
+      box.style.height = (bottom - top) + "px";
+      var next = new Set(base);
+      document.querySelectorAll(".tl-lane .clip.scene").forEach(function (clip) {
+        var r = clip.getBoundingClientRect();
+        var hit = r.left < right && r.right > left && r.top < bottom && r.bottom > top;
+        var idx = Number(clip.dataset.idx);
+        if (hit && !subtract) next.add(idx);
+        else if (hit && subtract) next.delete(idx);
+      });
+      tlSelected = next;
+      if (!next.has(primary)) primary = next.size ? Array.from(next)[0] : -1;
+      document.querySelectorAll(".tl-lane .clip.scene").forEach(function (clip) {
+        clip.classList.toggle("sel", next.has(Number(clip.dataset.idx)));
+      });
+    }
+    function cleanup() {
+      box.remove();
+      document.body.classList.remove("tl-dragging");
+      window.removeEventListener("pointermove", mv);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    }
+    function mv(e2) {
+      if (pid !== undefined && e2.pointerId !== undefined && e2.pointerId !== pid) return;
+      if (!moved && Math.hypot(e2.clientX - x0, e2.clientY - y0) < 4) return;
+      moved = true;
+      preview(e2.clientX, e2.clientY);
+    }
+    function up(e2) {
+      if (pid !== undefined && e2.pointerId !== undefined && e2.pointerId !== pid) return;
+      cleanup();
+      if (moved) {
+        selectScenes(Array.from(tlSelected), primary, false);
+        return;
+      }
+      if (targetClip) {
+        var idx = Number(targetClip.dataset.idx);
+        var next = additive || subtract ? new Set(tlSelected) : new Set();
+        if (subtract) next.delete(idx); else next.add(idx);
+        selectScenes(Array.from(next), next.has(idx) ? idx : selIdx, false);
+      } else {
+        selectScenes([], -1, false);
+      }
+    }
+    function cancel(e2) {
+      if (pid !== undefined && e2.pointerId !== undefined && e2.pointerId !== pid) return;
+      cleanup();
+      tlSelected = base;
+      primary = base.size ? Array.from(base)[0] : -1;
+      selectScenes(Array.from(base), primary, false);
+    }
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+  }, true);
+})();
+
 /* ---------------- 全局标尺 / 空白区 Scrub 与滚轮居中缩放 ---------------- */
 (function () {
   function scrubAt(ev) {
@@ -818,7 +1080,8 @@ export function renderTimeline() {
 
   $("timeline").addEventListener("pointerdown", function (ev) {
     if (ev.button !== 0) return;
-    if (ev.target.closest(".tl-head") || ev.target.closest(".tl-ih")) return;
+    if (ev.target.closest(".tl-head") || ev.target.closest(".tl-ih") ||
+        ev.target.closest(".tl-add-end")) return;
     var onClip = ev.target.closest(".clip");
     var onTrim = ev.target.closest(".trim");
     if (!onTrim && !onClip && (tlRangeMode || ev.shiftKey)) {
@@ -856,15 +1119,15 @@ export function renderTimeline() {
   });
 
   $("timeline").addEventListener("wheel", function (ev) {
-    if (ev.ctrlKey || ev.metaKey) {
+    if ((ev.shiftKey && ev.deltaY && !ev.deltaX) || Math.abs(ev.deltaX) > 0) {
       ev.preventDefault();
-      zoomTimeline(ev.deltaY < 0 ? 1.25 : 0.8, ev.clientX);
-      return;
-    }
-    if (ev.shiftKey && ev.deltaY && !ev.deltaX) {
-      ev.preventDefault();
+      if (tlFollow) {
+        tlFollow = false;
+        $("tl-follow").classList.remove("on");
+        $("tl-follow").textContent = "已暂停";
+      }
       var sc = $("tl-scroll");
-      if (sc) sc.scrollLeft += ev.deltaY;
+      if (sc) sc.scrollLeft += ev.deltaX || ev.deltaY;
     }
   }, { passive: false });
 })();

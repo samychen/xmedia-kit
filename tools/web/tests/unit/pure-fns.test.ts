@@ -7,6 +7,7 @@ import { escHtml } from "@web/shared/dom.js";
 import { fmtTime, activeScene } from "@web/shared/time.js";
 import {
   capSegments, sceneTexts, capTrackSub, snapTime, hashSeed, splitSceneData,
+  collapseEmptyTracks, timelineOverlaps,
 } from "@web/timeline/model.js";
 import { scriptTokenize } from "@web/shared/tokenize.js";
 
@@ -100,6 +101,73 @@ describe("capSegments / sceneTexts / capTrackSub（字幕数据源）", () => {
   });
 });
 
+describe("collapseEmptyTracks（空轨回收）", () => {
+  it("只回收本次拖空的源轨，并压缩其下方实际轨道", () => {
+    const scenes = [
+      { track: 0 },
+      { track: 3 },
+      { track: 3 },
+      { track: 4 },
+    ];
+    expect(collapseEmptyTracks(scenes, [2])).toEqual([2]);
+    expect(scenes.map((sc) => sc.track)).toEqual([0, 2, 2, 3]);
+  });
+  it("源轨仍有场景时不回收，也不压缩既有轨道空洞", () => {
+    const scenes = [{ track: 0 }, { track: 2 }, { track: 4 }];
+    expect(collapseEmptyTracks(scenes, [2, 3])).toEqual([3]);
+    expect(scenes.map((sc) => sc.track)).toEqual([0, 2, 3]);
+  });
+});
+
+describe("timelineOverlaps（重叠带数据）", () => {
+  it("未显式配置转场时不自动生成 fx 带", () => {
+    const spec = { scenes: [
+      { track: 2, start: 0 },
+      { track: 2, start: 3.7, animation: "none" },
+    ] };
+    const metas = [{ start: 0, dur: 4 }, { start: 3.7, dur: 2 }];
+    expect(timelineOverlaps(spec, metas)).toEqual([]);
+  });
+  it("按时间顺序计算相邻重叠，窗宽不超过实际重叠", () => {
+    const spec = { transitions: { type: "fade", duration: 0.5 }, scenes: [
+      { track: 2, start: 3.7, transition: "fade" },
+      { track: 2, start: 0, transition: "none" },
+      { track: 3, start: 3.7, transition: "fade" },
+    ] };
+    const metas = [
+      { start: 3.7, dur: 2 },
+      { start: 0, dur: 4 },
+      { start: 3.7, dur: 2 },
+    ];
+    expect(timelineOverlaps(spec, metas)).toEqual([
+      { from: 1, to: 0, start: 3.7, dur: 0.3, type: "fade" },
+    ]);
+  });
+  it("相邻片段已结束时回退到仍重叠的最近前序", () => {
+    const spec = { transitions: { type: "fade", duration: 0.5 }, scenes: [
+      { track: 2, start: 0 },
+      { track: 2, start: 1 },
+      { track: 2, start: 3.5 },
+    ] };
+    const metas = [
+      { start: 0, dur: 4 },
+      { start: 1, dur: 1.5 },
+      { start: 3.5, dur: 2 },
+    ];
+    expect(timelineOverlaps(spec, metas)).toEqual([
+      { from: 0, to: 1, start: 1, dur: 0.5, type: "fade" },
+      { from: 0, to: 2, start: 3.5, dur: 0.5, type: "fade" },
+    ]);
+  });
+  it("全局 none 与零重叠不产生 fx 带", () => {
+    const spec = { transitions: { type: "none", duration: 0.5 }, scenes: [
+      {}, { start: 2 },
+    ] };
+    expect(timelineOverlaps(spec, [{ start: 0, dur: 2 }, { start: 2, dur: 2 }]))
+      .toEqual([]);
+  });
+});
+
 describe("splitSceneData（刀口切割，纯数据变换）", () => {
   it("普通场景：前后时长守恒，接缝硬切", () => {
     const sc = { id: "s", duration: 10, transition: "fade", animation: "up" };
@@ -120,6 +188,13 @@ describe("splitSceneData（刀口切割，纯数据变换）", () => {
     const tail2 = splitSceneData(sc2, 1, 8);
     expect(tail2.video_from).toBe(5);
     expect(tail2.video.from).toBeUndefined();
+  });
+  it("叠加轨场景：后半段继承轨道与绝对起点", () => {
+    const sc = { id: "overlay", duration: 6, track: 2, start: 4.5 };
+    const tail = splitSceneData(sc, 2.25, 6);
+    expect(tail.track).toBe(2);
+    expect(tail.start).toBe(6.75);
+    expect(tail.duration).toBe(3.75);
   });
 });
 

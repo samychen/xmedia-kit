@@ -6,7 +6,7 @@ import { log, $ } from "./shared/dom.js";
 import { fps } from "./shared/time.js";
 import { snapTime } from "./timeline/model.js";
 import { applyRangeGeom, clearRange, ensureRangeOverlay, pushRange, syncRangeUI, tlTotal } from "./timeline/range.js";
-import { splitAtPlayhead } from "./timeline/trim.js";
+import { deleteCaptionSegment, splitAtPlayhead } from "./timeline/trim.js";
 
 export function shortcut(code, shift, meta, ctrl, editable) {
   if ((meta || ctrl) && code === "Enter") { recompose(); return true; }
@@ -48,7 +48,19 @@ export function shortcut(code, shift, meta, ctrl, editable) {
     return true;
   }
   if (code === "Escape") {
+    if (capSelected) {
+      capSelected = null;
+      document.querySelectorAll(".clip.caption.sel").forEach(function (x) {
+        x.classList.remove("sel");
+      });
+      return true;
+    }
     if (tlRange) { clearRange(); return true; }
+  }
+  // 字幕段删除：先在字幕轨点选一段，再按 Delete/Backspace
+  if ((code === "Delete" || code === "Backspace") && capSelected) {
+    deleteCaptionSegment(capSelected);
+    return true;
   }
   if (code === "Equal" || code === "NumpadAdd") { zoomStep(1); return true; }
   if (code === "Minus" || code === "NumpadSubtract") {
@@ -84,6 +96,12 @@ window.addEventListener("message", function (ev) {
   /* 预览 iframe 与本页同源（/preview 注入）；跨源消息一律丢弃。 */
   if (ev.origin !== location.origin) return;
   var d = ev.data || {};
+  /* 重组重载后旧 iframe 的迟到状态消息必须丢弃：否则它会抢在新文档
+     首帧之前消费 pendingApplied/pendingPlayback，把 seek/起播作用在
+     即将销毁的旧页上，新预览停在旧位置且不恢复播放（Safari 高发）。
+     按重载代际 token（URL t=）判新旧——WebKit 同源导航复用 Window
+     对象，ev.source / contentWindow 身份都不可靠。 */
+  if (d.mcStudioToken !== pvToken) return;
   if (d.mcStudioState || typeof d.mcStudioTime === "number") {
     handleState(d);
   }

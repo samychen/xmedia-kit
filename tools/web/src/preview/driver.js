@@ -175,7 +175,7 @@ export function updatePlayheadMeta(t, total) {
 }
 /* 播放时自动跟随；手动横向滚动不会被强行拉回。低频调用，避免每帧 layout。 */
 export function followPlayhead(x) {
-  if (!playing) return;
+  if (!playing || !tlFollow) return;
   var sc = $("tl-scroll");
   if (!sc) return;
   var lo = sc.scrollLeft + HEAD_W + 24;

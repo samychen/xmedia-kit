@@ -145,9 +145,43 @@ def main():
         assert 40 < mid[0] < 200 and mid[2] > 40, (
             f"交叉窗内应是蓝红混色（视频层没跟 opacity 走就是纯色）：{mid}")
 
+        overlap_spec = {
+            "schema_version": "1.0",
+            "composition": {"id": "track-xfade", "format": "16:9", "fps": 30},
+            "background": "#000000",
+            "transitions": {"type": "fade", "duration": 0.5},
+            "sfx": {"enabled": False},
+            "scenes": [
+                {"type": "text", "text": "", "duration": 1.0, "video": blue,
+                 "track": 1, "start": 0, "animation": "none"},
+                {"type": "text", "text": "", "duration": 1.0, "video": red,
+                 "track": 1, "start": 0.75, "animation": "none"},
+            ],
+        }
+        overlap_html = os.path.join(tmp, "track-xfade.html")
+        with open(overlap_html, "w", encoding="utf-8") as f:
+            f.write(hf_compose.compose(overlap_spec, spec_name="track-xfade.json"))
+        overlap_out = os.path.join(tmp, "track-xfade.mp4")
+        subprocess.run([bake, "--url", overlap_html, "--out", overlap_out,
+                        "--seconds", "2", "--fps", "30",
+                        "--width", "640", "--height", "360",
+                        "--clock", "seek"],
+                       check=True, capture_output=True, timeout=600)
+
+        overlap_pre = center_rgb(overlap_out, 0.5)
+        overlap_mid = center_rgb(overlap_out, 0.875)
+        overlap_post = center_rgb(overlap_out, 1.5)
+        assert overlap_pre[2] > 180 and overlap_pre[0] < 80, \
+            f"同轨重叠前应为蓝色：{overlap_pre}"
+        assert overlap_post[0] > 180 and overlap_post[2] < 80, \
+            f"同轨重叠后应为红色：{overlap_post}"
+        assert 40 < overlap_mid[0] < 200 and overlap_mid[2] > 40, \
+            f"同轨重叠窗内应是蓝红混色：{overlap_mid}"
+
         print(f"hf_split_scene_smoke: PASS — 前段 RMS {rms_front:.1f}, "
               f"后段 RMS {rms_back:.1f}（错位对照 {rms_wrong:.1f}）；"
-              f"接缝 fade 混色 {mid}（前 {pre} / 后 {post}）")
+              f"接缝 fade 混色 {mid}（前 {pre} / 后 {post}）；"
+              f"同轨重叠 fade 混色 {overlap_mid}")
 
 
 if __name__ == "__main__":

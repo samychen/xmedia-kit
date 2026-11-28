@@ -204,6 +204,11 @@ def main():
         sys.path.insert(0, TOOLS)
 
         import hf_studio as studio_mod
+        parsed = studio_mod.parse_scenes(
+            '<div id="scene-0" class="clip scene" data-start="-0.5" '
+            'data-duration="3"></div>')
+        assert len(parsed) == 1 and parsed[0]["start"] == -0.5, \
+            "负起点场景不能被解析器丢弃"
         mix_html = studio_mod.build_chrome(
             5.17, [], studio_mod.PREVIEW_MIX_URL)
         assert 'var MIX_URL = "/__xmedia_preview_mix__.wav"' in mix_html, \

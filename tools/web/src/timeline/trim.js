@@ -1,13 +1,51 @@
 import { recompose } from "../panels/status.js";
 import { log, $ } from "../shared/dom.js";
 import { fps } from "../shared/time.js";
-import { splitSceneData } from "./model.js";
+import {
+  collapseEmptyTracks, splitSceneData,
+} from "./model.js";
 import { tlTotal } from "./range.js";
 import { renderTimeline } from "./render.js";
+
+function refreshDuration() {
+  var end = 0;
+  (state.scenes || []).forEach(function (s) {
+    if (s) end = Math.max(end, (Number(s.start) || 0) + (Number(s.dur) || 0));
+  });
+  state.duration = Math.max(0.1, end);
+}
+
+// 主轨片段被移走/自由移动后钉住后续顺序片段起点：合成器按轨道 cursor
+// 顺延放置顺序片段，不钉住它们就会跟着被拖片段整体平移、总长被拉伸。
+function preserveSequentialFollowers(arr, metas, movingIndices) {
+  var first = Math.min(...movingIndices);
+  var source = arr[first];
+  if ((Number(source.track) || 0) !== 0) return;
+  var moving = new Set(movingIndices);
+  for (var i = first + 1; i < arr.length; i++) {
+    if (moving.has(i)) continue;
+    var sc = arr[i], meta = metas[i];
+    if (!meta || (Number(sc.track) || 0) !== 0 || sc.start !== undefined) continue;
+    sc.start = Math.max(0, Math.round((Number(meta.start) || 0) * 100) / 100);
+  }
+}
+
+function recomposeDraggedScene(idx) {
+  recompose(idx, undefined, {
+    playing: playing,
+    loop: loopOn,
+    rate: playRate,
+    muted: !audioOn,
+  });
+}
 
 export function trimCommit(idx, newDur) {
   var dur = Math.max(0.3, Math.round(newDur * 100) / 100);
   state.spec.scenes[idx].duration = dur;
+  var trimmed = state.spec.scenes[idx];
+  if ((Number(trimmed.track) || 0) === 0 && trimmed.start !== undefined) {
+    preserveSequentialFollowers(state.spec.scenes, state.scenes, [idx]);
+  }
   /* 乐观渲染（HF 同款）：本地 meta 同步改 + 立即重渲时间轴——不等
      服务端重组往返；recompose 后台跑，完成后 refresh 校正。 */
   var meta = state.scenes[idx];
@@ -26,6 +64,7 @@ export function trimCommit(idx, newDur) {
       }
       state.duration = Math.max(0.1, (Number(state.duration) || 0) + dd);
     }
+    refreshDuration();
   }
   $("spec").value = JSON.stringify(state.spec, null, 2);
   renderTimeline();
@@ -63,6 +102,7 @@ export function trimLeftCommit(idx, opts) {
       }
       state.duration = Math.max(0.1, (Number(state.duration) || 0) + dd);
     }
+    refreshDuration();
   }
   $("spec").value = JSON.stringify(state.spec, null, 2);
   renderTimeline();
@@ -88,40 +128,107 @@ export function reorderTo(idx, target) {
   var sc = arr[idx];
   if (!sc) return false;
   var wasOverlay = (Number(sc.track) || 0) !== 0 || sc.start !== undefined;
+  var sourceTrack = Number(sc.track) || 0;
   if (!wasOverlay && (target === idx || target === idx + 1)) return false;
   if (target < 0 || target > arr.length) return false;
   sc.track = 0;
   delete sc.start;
   var m = arr.splice(idx, 1)[0];
+  var meta = state.scenes.splice(idx, 1)[0];
   var ins = target > idx ? target - 1 : target;
   arr.splice(ins, 0, m);
+  state.scenes.splice(ins, 0, meta);
+  if (collapseEmptyTracks(arr, [sourceTrack]).length) tlDropTrack = null;
   selIdx = ins;
+  tlSelected = new Set([ins]);
   $("spec").value = JSON.stringify(state.spec, null, 2);
   renderTimeline();   // 乐观渲染：重排立即反映（HF 同款），重组后台跑
   log((wasOverlay ? "场景移回主轨第 " : "场景拖到第 ") + (ins + 1) + " 位，重组合成…");
-  recompose();
+  recomposeDraggedScene(ins);
   return true;
 }
 
 /* 拖放到叠加轨或在同一叠加轨内自由平移时间起点（设置 track 与 start）。 */
+export function reorderGroupTo(indices, target, primary) {
+  var arr = state.spec.scenes;
+  var selected = Array.from(new Set(indices)).filter(function (idx) {
+    return Number.isInteger(idx) && idx >= 0 && idx < arr.length;
+  }).sort(function (a, b) { return a - b; });
+  if (!selected.length || target < 0 || target > arr.length) return false;
+  var chosen = new Set(selected);
+  var insertAt = arr.slice(0, target).filter(function (_, idx) {
+    return !chosen.has(idx);
+  }).length;
+  var moving = selected.map(function (idx) { return arr[idx]; });
+  var metas = selected.map(function (idx) { return state.scenes[idx]; });
+  var sourceTracks = moving.map(function (sc) { return Number(sc.track) || 0; });
+  for (var i = selected.length - 1; i >= 0; i--) {
+    arr.splice(selected[i], 1);
+    state.scenes.splice(selected[i], 1);
+  }
+  moving.forEach(function (sc) { sc.track = 0; delete sc.start; });
+  arr.splice(insertAt, 0, ...moving);
+  state.scenes.splice(insertAt, 0, ...metas);
+  if (collapseEmptyTracks(arr, sourceTracks).length) tlDropTrack = null;
+  tlSelected = new Set(selected.map(function (_, idx) { return insertAt + idx; }));
+  selIdx = insertAt + Math.max(0, selected.indexOf(primary));
+  $("spec").value = JSON.stringify(state.spec, null, 2);
+  renderTimeline();
+  log("移动 " + selected.length + " 个场景 → 主轨第 " + (insertAt + 1) + " 位，重组合成…");
+  recomposeDraggedScene(selIdx);
+  return true;
+}
+
+export function moveGroupToTrack(indices, trackNum, deltaSec) {
+  var arr = state.spec.scenes;
+  var selected = Array.from(new Set(indices)).filter(function (idx) {
+    return Number.isInteger(idx) && idx >= 0 && idx < arr.length;
+  }).sort(function (a, b) { return a - b; });
+  if (!selected.length) return false;
+  var tr = Math.max(0, Number(trackNum) || 0);
+  if (tr > 0) preserveSequentialFollowers(arr, state.scenes, selected);
+  var sourceTracks = selected.map(function (idx) { return Number(arr[idx].track) || 0; });
+  selected.forEach(function (idx) {
+    var sc = arr[idx], meta = state.scenes[idx];
+    var base = Number(meta ? meta.start : sc.start) || 0;
+    var start = Math.max(0, Math.round((base + deltaSec) * 100) / 100);
+    sc.track = tr;
+    sc.start = start;
+    if (meta) meta.start = start;
+  });
+  if (!selected.includes(selIdx)) selIdx = selected[0];
+  if (collapseEmptyTracks(arr, sourceTracks).length) tlDropTrack = null;
+  refreshDuration();
+  $("spec").value = JSON.stringify(state.spec, null, 2);
+  renderTimeline();
+  log("移动 " + selected.length + " 个场景 → 叠加轨 " + tr +
+      "（" + (deltaSec >= 0 ? "+" : "") + deltaSec.toFixed(2) + "s），重组合成…");
+  recomposeDraggedScene(selIdx);
+  return true;
+}
+
 export function moveClipToTrack(idx, trackNum, newStart) {
   var arr = state.spec.scenes;
   var sc = arr[idx];
   if (!sc) return false;
   var tr = Math.max(0, Number(trackNum) || 0);
+  preserveSequentialFollowers(arr, state.scenes, [idx]);
+  var sourceTrack = Number(sc.track) || 0;
   var st = Math.max(0, Math.round(newStart * 100) / 100);
   sc.track = tr;
   sc.start = st;
   if (state.scenes[idx]) {
     state.scenes[idx].start = st;
-    state.duration = Math.max(state.duration || 0, st + (state.scenes[idx].dur || sc.duration || 3));
+    refreshDuration();
   }
   selIdx = idx;
+  tlSelected = new Set([idx]);
+  if (collapseEmptyTracks(arr, [sourceTrack]).length) tlDropTrack = null;
   $("spec").value = JSON.stringify(state.spec, null, 2);
   renderTimeline();
   log("场景 " + (idx + 1) + " → " + (tr === 0 ? "主轨" : "叠加轨 " + tr) +
       " @" + st.toFixed(2) + "s，重组合成…");
-  recompose();
+  recomposeDraggedScene(idx);
   return true;
 }
 
@@ -153,7 +260,13 @@ export function splitScene(idx, atSec) {
   }
   var tail = splitSceneData(sc, cut, total);
   arr.splice(idx + 1, 0, tail);
+  state.scenes.splice(idx + 1, 0, {
+    start: s.start + cut,
+    dur: tail.duration,
+    label: s.label,
+  });
   selIdx = idx + 1;
+  tlSelected = new Set([selIdx]);
   $("spec").value = JSON.stringify(state.spec, null, 2);
   log("切割 scene-" + idx + " @" + t.toFixed(2) + "s → 前 " + sc.duration +
       "s / 后 " + tail.duration + "s" +
@@ -199,4 +312,23 @@ export function splitAtPlayhead() {
     return false;
   }
   return splitScene(idx, t);
+}
+
+/* 字幕段删除：captions.segments 是绝对时间段，删除不改变总时长，
+   重组后契约页不再渲染该段。seg 传对象引用（capSegments 过滤过空文本，
+   下标与原始数组会错位）。 */
+export function deleteCaptionSegment(seg) {
+  var caps = (state.spec && state.spec.captions) || {};
+  var raw = caps.segments;
+  if (!Array.isArray(raw) || !seg) return false;
+  var i = raw.indexOf(seg);
+  if (i < 0) return false;
+  raw.splice(i, 1);
+  capSelected = null;
+  $("spec").value = JSON.stringify(state.spec, null, 2);
+  renderTimeline();
+  log("删除字幕段 " + (i + 1) + "（" + String(seg.text || "").slice(0, 18) +
+      "），重组合成…");
+  recompose();
+  return true;
 }

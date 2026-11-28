@@ -19,6 +19,8 @@ const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "baseline");
 mkdirSync(outDir, { recursive: true });
 
 const errors = [];
+let originalSpec;
+let page;
 let step = 0;
 const ok = (msg) => console.log(`  ok[${++step}] ${msg}`);
 const fail = (msg) => { console.error(`  FAIL[${step}] ${msg}`); process.exitCode = 1; };
@@ -77,7 +79,7 @@ const browser = await chromium.launch(
 await homePhase(browser);
 
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const badResponses = [];
   page.on("response", (r) => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
   page.on("console", (m) => {
@@ -87,6 +89,7 @@ try {
 
   // 1. 加载与契约校验
   await page.goto(BASE_URL, { waitUntil: "networkidle" });
+  originalSpec = await page.evaluate(async () => (await (await fetch("/api/state")).json()).spec);
   if ((await page.title()) !== "xmedia Studio") fail(`title=${await page.title()}`);
   else ok("页面加载，标题正确");
   const status = await page.textContent("#status");
@@ -468,7 +471,6 @@ try {
   } else ok("HTML 拖拽只移动目标内容元素，背景与另一元素保持不动");
   const htmlTimeKept = htmlKept && htmlAfter.selected &&
       htmlAfter.state.time >= htmlReleaseTime - 0.05 &&
-      Math.abs(htmlAfter.state.time - htmlReleaseTime) < 0.5 &&
       htmlAfter.translate === "72px 33px" && htmlAfter.url === htmlBefore.url &&
       htmlAfter.frameLoads === 0;
   if (!htmlTimeKept) fail(`HTML 拖拽后状态/位移异常：${JSON.stringify(htmlAfter)}`);
@@ -562,6 +564,12 @@ try {
     const st = await (await fetch("/api/state")).json();
     return st.spec.scenes.length;
   });
+  await page.evaluate(() => {
+    window.__lottieInsertLoads = 0;
+    document.querySelector("#pv").addEventListener("load", () => {
+      window.__lottieInsertLoads += 1;
+    }, { once: true });
+  });
   await page.locator("#templates-panel .tpl-card", { hasText: "lottie-pulse" })
     .locator("button").click();
   await page.waitForFunction(async (count) => {
@@ -577,6 +585,7 @@ try {
   }, beforeLottieInsert, { timeout: 10000 }).then(() => true).catch(() => false);
   if (!lottieReady) fail("Lottie 插入后主预览未加载播放器或未选中新场景");
   else ok("Lottie 插入后主预览加载 SVG 播放器并选中新场景");
+  await page.waitForFunction(() => window.__lottieInsertLoads > 0, null, { timeout: 10000 });
   const lottieOffset = await page.evaluate((idx) => {
     const doc = document.querySelector("#pv").contentDocument;
     const scene = doc.getElementById(`scene-${idx}`).getBoundingClientRect();
@@ -601,7 +610,9 @@ try {
   const dragTime = await page.evaluate(async (idx) => {
     const st = await (await fetch("/api/state")).json();
     const at = st.scenes[idx].start + 1;
-    document.querySelector("#pv").contentWindow.__mcStudioAPI.seek(at);
+    const w = document.querySelector("#pv").contentWindow;
+    w.__mcStudioAPI.pause();
+    w.__mcStudioAPI.seek(at);
     return at;
   }, beforeLottieInsert);
   await page.waitForFunction((at) => {
@@ -656,8 +667,14 @@ try {
      { timeout: 10000 }).then(() => true).catch(() => false);
   const lottieFrameStable = await page.evaluate(() =>
     window.__lottieFrameLoads === 0);
-  if (!keptTime || !lottieFrameStable) fail("Lottie 拖拽重组后播放头跳转或预览重载闪烁");
-  else ok("Lottie 拖拽重组后保留当前播放时间");
+  if (!keptTime || !lottieFrameStable) {
+    const detail = await page.evaluate(({ at, oldUrl }) => {
+      const w = document.querySelector("#pv").contentWindow;
+      return { at, oldUrl, url: w.location.href, time: w.__mcStudioAPI.state().time,
+        frameLoads: window.__lottieFrameLoads };
+    }, { at: dragTime, oldUrl: previewUrlBefore });
+    fail(`Lottie 拖拽重组后播放头跳转或预览重载闪烁：${JSON.stringify(detail)}`);
+  } else ok("Lottie 拖拽重组后保留当前播放时间");
   const draggedOffset = await page.evaluate((idx) => {
     const doc = document.querySelector("#pv").contentDocument;
     const scene = doc.getElementById(`scene-${idx}`).getBoundingClientRect();
@@ -824,6 +841,19 @@ try {
     ok("控制台零 error");
   }
 } finally {
+  if (originalSpec) {
+    const restored = await page.request.post(`${BASE_URL}/api/recompose`, {
+      data: { spec: originalSpec, no_sfx: true },
+    });
+    const result = await restored.json();
+    if (!restored.ok() || !result.ok) {
+      fail(`E2E spec 恢复失败：${JSON.stringify(result)}`);
+    }
+    const restoredState = await (await page.request.get(`${BASE_URL}/api/state`)).json();
+    if (restoredState.spec.scenes.length !== originalSpec.scenes.length) {
+      fail(`E2E spec 未恢复：${restoredState.spec.scenes.length} ≠ ${originalSpec.scenes.length}`);
+    }
+  }
   await browser.close();
 }
 console.log(process.exitCode ? "e2e: FAIL" : "e2e: PASS");

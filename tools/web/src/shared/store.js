@@ -14,6 +14,9 @@ export const S = {
   /* 场景选择 / 传输条 */
   selIdx: -1, loopOn: false, playing: false, lastTime: 0, curK: 1,
   pendingSeek: 0, pendingApplied: false, pendingPlayback: null,
+  /* 预览重载代际 token（= iframe URL 的 t= 参数）：只接受当前代际的
+     状态消息。WebKit 同源导航复用 Window 对象，window 身份判新旧不可行。 */
+  pvToken: "",
   /* 预览声音：audioOn 静音开关、audioBlocked 浏览器自动播放拦截提示、
      audioUnlocked 首次用户手势解锁（同源 iframe 内 audio.play() 需要手势）。 */
   audioOn: true, audioBlocked: false, audioUnlocked: false,
@@ -26,6 +29,11 @@ export const S = {
   phAnim: false, playRate: 1,
   /* 时间轴：tlPPS = 每秒像素（可缩放），tlSnap = 帧/边界吸附。 */
   tlPPS: 60, tlFitPPS: 60, tlFitted: false, tlSnap: true,
+  tlSelected: new Set(), tlMarqueeMode: false, tlFollow: true,
+  tlDropTrack: 1,
+  /* 字幕轨当前选中的段（segments 里的对象引用；-1/null = 未选中）。
+     用引用不用下标：capSegments() 会过滤空文本段，下标会错位。 */
+  capSelected: null,
   /* 区间选择（in / out）：tlRange = {a, b}（秒，a<b），tlRangeMode = 拖拽即框选，
      rangeLoop = 到 out 点回卷到 in 点继续播。NLE 惯例：选区外压暗、选区内原色。 */
   tlRange: null, tlRangeMode: false, rangeLoop: false,

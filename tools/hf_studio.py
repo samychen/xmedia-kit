@@ -187,6 +187,16 @@ def build_chrome(total_s, scenes, mix_url=""):
   var EMBED = /[?&]embed=1(?:&|$)/.test(location.search) &&
               window.parent !== window;
   if (EMBED) {{ document.documentElement.classList.add("mc-studio-embed"); }}
+  // 重载代际 token：父页每次重载预览都换 URL 的 t=，这里给所有上行
+  // 消息附上本次加载的 t=。父页只接受当前代际——重组重载后旧文档的
+  // 迟到消息带旧 token 被丢弃，不会抢消费新文档的播放恢复状态。
+  // （WebKit 同源导航复用 Window 对象，父页无法靠 window 身份判新旧。）
+  var MC_TOKEN = (/[?&]t=(\\d+)/.exec(location.search) || ["", ""])[1];
+  function mcPost(data) {{
+    if (window.parent === window) {{ return; }}
+    data.mcStudioToken = MC_TOKEN;
+    try {{ window.parent.postMessage(data, "*"); }} catch (e) {{}}
+  }}
   var bar = document.getElementById("__mc-studio-bar");
   var btn = document.getElementById("__mc-studio-play");
   var label = document.getElementById("__mc-studio-time");
@@ -502,7 +512,7 @@ def build_chrome(total_s, scenes, mix_url=""):
   }}
   function report() {{
     if (window.parent === window) {{ return; }}
-    try {{ window.parent.postMessage({{
+    mcPost({{
       mcStudioTime: t, total: TOTAL,
       frame: Math.round(t * FPS), frames: TOTAL_FR, fps: FPS,
       playing: playing, loop: loop, rate: rate, audio: audioState(),
@@ -511,7 +521,7 @@ def build_chrome(total_s, scenes, mix_url=""):
         frames: TOTAL_FR, fps: FPS, total: TOTAL,
         playing: playing, loop: loop, rate: rate, audio: audioState(),
         range: RANGE }}
-    }}, "*"); }} catch (e) {{}}
+    }});
   }}
   // 播放时钟：t 严格单调，只由 rAF 累加推进，正常播放时完全匀速。
   // 两种曾导致边界卡顿的做法都不再用：
@@ -738,12 +748,10 @@ def build_chrome(total_s, scenes, mix_url=""):
     var x = Math.round(drag.x * 10000) / 10000;
     var y = Math.round(drag.y * 10000) / 10000;
     setLottiePosition(drag.host, x, y);
-    if (window.parent !== window) {{
-      try {{ window.parent.postMessage({{
-        mcStudioLottiePosition: {{ idx: drag.idx, x: x, y: y,
-          playback: drag.playback }}
-      }}, "*"); }} catch (e) {{}}
-    }}
+    mcPost({{
+      mcStudioLottiePosition: {{ idx: drag.idx, x: x, y: y,
+        playback: drag.playback }}
+    }});
   }}
   function templateContentNode(scene, target) {{
     var node = target.closest('[data-mc-drag-root="true"]');
@@ -817,12 +825,10 @@ def build_chrome(total_s, scenes, mix_url=""):
     var x = Math.round(drag.x * 100) / 100;
     var y = Math.round(drag.y * 100) / 100;
     setTemplatePosition(drag.node, x, y);
-    if (window.parent !== window) {{
-      try {{ window.parent.postMessage({{
-        mcStudioElementPosition: {{ idx: drag.idx, offsetX: x, offsetY: y,
-          key: drag.key || "", playback: drag.playback }}
-      }}, "*"); }} catch (e) {{}}
-    }}
+    mcPost({{
+      mcStudioElementPosition: {{ idx: drag.idx, offsetX: x, offsetY: y,
+        key: drag.key || "", playback: drag.playback }}
+    }});
   }}
   document.addEventListener("pointerdown", function (ev) {{
     if (!EMBED || ev.button !== 0 || lottieDrag || templateDrag) {{ return; }}
@@ -849,7 +855,7 @@ def build_chrome(total_s, scenes, mix_url=""):
       host.classList.add("mc-lottie-dragging");
       host.setPointerCapture(ev.pointerId);
       ev.preventDefault();
-      try {{ window.parent.postMessage({{ mcStudioSelect: idx }}, "*"); }} catch (e) {{}}
+      mcPost({{ mcStudioSelect: idx }});
       return;
     }}
     var templateScene = ev.target.closest(".scene");
@@ -873,7 +879,7 @@ def build_chrome(total_s, scenes, mix_url=""):
     templateScene.classList.add("mc-template-dragging");
     templateScene.setPointerCapture(ev.pointerId);
     ev.preventDefault();
-    try {{ window.parent.postMessage({{ mcStudioSelect: templateIdx }}, "*"); }} catch (e) {{}}
+    mcPost({{ mcStudioSelect: templateIdx }});
   }}, true);
   document.addEventListener("pointermove", function (ev) {{
     moveLottie(ev);
@@ -932,11 +938,7 @@ def build_chrome(total_s, scenes, mix_url=""):
         }}
       }}
     }}
-    if (window.parent !== window) {{
-      try {{ window.parent.postMessage({{ mcStudioSelect: idx,
-        mcStudioField: field }}, "*");
-      }} catch (e) {{}}
-    }}
+    mcPost({{ mcStudioSelect: idx, mcStudioField: field }});
   }}, true);
   document.addEventListener("keydown", function (ev) {{
     if (ev.target && (ev.target.isContentEditable ||
@@ -948,12 +950,10 @@ def build_chrome(total_s, scenes, mix_url=""):
       if (ev.code === "Space" || ev.code.indexOf("Arrow") === 0) {{
         ev.preventDefault();
       }}
-      if (window.parent !== window) {{
-        try {{ window.parent.postMessage({{
-          mcStudioKey: ev.code, shiftKey: ev.shiftKey,
-          metaKey: ev.metaKey, ctrlKey: ev.ctrlKey
-        }}, "*"); }} catch (e) {{}}
-      }}
+      mcPost({{
+        mcStudioKey: ev.code, shiftKey: ev.shiftKey,
+        metaKey: ev.metaKey, ctrlKey: ev.ctrlKey
+      }});
       return;
     }}
     if (ev.code === "Space" && ev.target === document.body) {{

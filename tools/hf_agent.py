@@ -1355,6 +1355,13 @@ def handle(message, spec, spec_dir="", context=None, history=None,
                 data.get("choices"), list) else None
             if "spec" in data and data["spec"] is not None:
                 candidate = data["spec"]
+                if isinstance(candidate, dict):
+                    for sc in candidate.get("scenes") or []:
+                        if isinstance(sc, dict):
+                            for key in ("html", "css"):
+                                if isinstance(sc.get(key), (list, tuple)):
+                                    sc[key] = "\n".join(
+                                        str(x) for x in sc[key])
                 validate_spec(candidate, spec_dir)
                 return out(str(data.get("reply") or "已按指令更新 spec"),
                            candidate, mode="llm", suggestions=sugs, choices=chs)
