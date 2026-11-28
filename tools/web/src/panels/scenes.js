@@ -10,7 +10,8 @@ import { reorder } from "../timeline/trim.js";
 export var TECH_KEYS = { narration: 1, narration_volume: 1, duration: 1, bg: 1,
                   text_color: 1, animation: 1, transition: 1, video: 1,
                   video_from: 1, image: 1, comment: 1, captions: 1, design: 1,
-                  type: 1, sfx: 1, padding: 1 };
+                  type: 1, sfx: 1, padding: 1, src: 1, speed: 1, loop: 1,
+                  x: 1, y: 1, offset_x: 1, offset_y: 1, element_offsets: 1 };
 export var FIELD_DEFS = {
   title: [["眉标 Kicker", "kicker"], ["标题", "text"], ["副标题", "subtitle"]],
   text: [["眉标 Kicker", "kicker"], ["主文本", "text"],
@@ -24,6 +25,10 @@ export var FIELD_DEFS = {
                ["右列条目（每行一条）", "right_items", "textarea"]],
   outro: [["文本", "text"]],
   html: [["HTML 内容", "html", "textarea"], ["CSS 样式", "css", "textarea"]],
+  lottie: [["Lottie JSON", "src"], ["播放速度", "speed", "number"],
+           ["循环播放", "loop", "checkbox"],
+           ["水平位置（0~1）", "x", "number"],
+           ["垂直位置（0~1）", "y", "number"]],
 };
 export var SCENE_DEFAULTS = {
   title: { type: "title", kicker: "OVERVIEW", text: "核心主题标题",
@@ -48,20 +53,31 @@ export var SCENE_DEFAULTS = {
   html: { type: "html", bg: "#0F1117", duration: 4.0,
           html: "<div class=\"anim\" style=\"display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#fff;font-family:sans-serif\"><h1 style=\"font-size:72px;margin:0\">自由 HTML 场景</h1><p style=\"font-size:28px;opacity:.75\">支持任意 Flex/Grid/SVG 与 CSS 动效</p></div>",
           css: "", animation: "fade_in" },
+  lottie: { type: "lottie", src: "assets/lottie/pulse.json", speed: 1,
+            loop: true, x: 0.5, y: 0.5, duration: 3.0, animation: "fade_in" },
 };
 export function sceneFields(sc) {
+  var offsetLabels = sc.type === "html"
+      ? ["内容默认水平偏移（px）", "内容默认垂直偏移（px）"]
+      : ["水平偏移（px）", "垂直偏移（px）"];
+  var offsets = sc.type === "lottie" ? [] :
+      [[offsetLabels[0], "offset_x", "number"],
+       [offsetLabels[1], "offset_y", "number"]];
   var def = FIELD_DEFS[sc.type];
-  if (def) return def;
+  if (def) return def.concat(offsets);
   var fields = [];
   for (var k in sc) {
     if (!TECH_KEYS[k] && typeof sc[k] === "string" && sc[k]) {
       fields.push([k, k]);
     }
   }
-  return fields;
+  return fields.concat(offsets);
 }
 export function sceneSummary(sc) {
   if (!sc) return "";
+  if (sc.type === "lottie") {
+    return String(sc.src || "未选择 Lottie").split(/[\\/]/).pop();
+  }
   var v = sc.text || sc.quote || sc.value || sc.title || sc.subtitle || "";
   if (!v && Array.isArray(sc.content) && sc.content.length) {
     v = sc.content[0].text || "";

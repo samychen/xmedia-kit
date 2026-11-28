@@ -73,6 +73,10 @@ void HtmlElementMetaTable::Merge(const HtmlRectsSnapshot& snap) {
       entry->has_lottie_src = true;
       entry->lottie_src = el.lottie_src;
     }
+    if (el.has_lottie_loop && !entry->has_lottie_loop) {
+      entry->has_lottie_loop = true;
+      entry->lottie_loop = el.lottie_loop;
+    }
     if (el.has_composition_id && !entry->has_composition_id) {
       entry->has_composition_id = true;
       entry->composition_id = el.composition_id;
@@ -352,6 +356,17 @@ std::string BuildElementsMetaJson(const HtmlElementMetaDoc& doc) {
       node += ",\"clip\":{\"x\":" + Num(e->clip_x) + ",\"y\":" +
               Num(e->clip_y) + ",\"w\":" + Num(e->clip_w) + ",\"h\":" +
               Num(e->clip_h) + "}";
+    }
+    if (e->has_lottie_src) {
+      node += ",\"lottie\":{\"src\":\"" + JsonEscape(e->lottie_src) + "\"";
+      if (e->has_playback_rate) {
+        node += ",\"speed\":" + Num(e->playback_rate);
+      }
+      if (e->has_lottie_loop) {
+        node += e->lottie_loop ? ",\"loop\":true}" : ",\"loop\":false}";
+      } else {
+        node += "}";
+      }
     }
     node += "}";
     arr += node;

@@ -19,6 +19,9 @@
     "tools/xmedia_mcp.py",
     "tools/xmedia.py",
     "tools/gsap.min.js",
+    "assets/hyperframes/lottie_light.min.js",
+    "assets/hyperframes/lottie-web.LICENSE",
+    "assets/lottie/",
     "tools/studio_ui.html",
     "tools/docs_landing.html",
     "templates/",
@@ -27,7 +30,8 @@
     "docs/HF_COMPOSE.md",
     "gallery/event-invite.json",
     "gallery/knowledge-cards.json",
-    "gallery/product-launch.json"
+    "gallery/product-launch.json",
+    "gallery/lottie-motion.json"
   ],
   "engines": {
     "node": ">=18"

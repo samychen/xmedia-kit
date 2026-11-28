@@ -13,7 +13,7 @@ export const S = {
            width: 1080, height: 1920, errors: 0, findings: [] },
   /* 场景选择 / 传输条 */
   selIdx: -1, loopOn: false, playing: false, lastTime: 0, curK: 1,
-  pendingSeek: 0, pendingApplied: false,
+  pendingSeek: 0, pendingApplied: false, pendingPlayback: null,
   /* 预览声音：audioOn 静音开关、audioBlocked 浏览器自动播放拦截提示、
      audioUnlocked 首次用户手势解锁（同源 iframe 内 audio.play() 需要手势）。 */
   audioOn: true, audioBlocked: false, audioUnlocked: false,

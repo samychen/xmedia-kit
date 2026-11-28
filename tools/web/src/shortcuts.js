@@ -1,5 +1,5 @@
 import { selectScene } from "./panels/scenes.js";
-import { recompose, refresh } from "./panels/status.js";
+import { persistRecompose, refresh } from "./panels/status.js";
 import { handleState, pvCmd, renderAudioBtn } from "./preview/driver.js";
 import { fitPreview, zoomStep } from "./preview/zoom.js";
 import { log, $ } from "./shared/dom.js";
@@ -106,6 +106,45 @@ window.addEventListener("message", function (ev) {
   }
   if (d.mcStudioKey) {
     shortcut(d.mcStudioKey, d.shiftKey, d.metaKey, d.ctrlKey, false);
+  }
+  var pos = d.mcStudioLottiePosition;
+  if (pos && Number.isInteger(pos.idx) && state.spec.scenes &&
+      pos.idx >= 0 && pos.idx < state.spec.scenes.length) {
+    var scene = state.spec.scenes[pos.idx];
+    if (scene.type === "lottie" && isFinite(pos.x) && isFinite(pos.y)) {
+      scene.x = Math.round(Math.max(0, Math.min(1, pos.x)) * 10000) / 10000;
+      scene.y = Math.round(Math.max(0, Math.min(1, pos.y)) * 10000) / 10000;
+      $("spec").value = JSON.stringify(state.spec, null, 2);
+      selectScene(pos.idx, false);
+      persistRecompose();
+    }
+  }
+  var elementPos = d.mcStudioElementPosition;
+  if (elementPos && Number.isInteger(elementPos.idx) && state.spec.scenes &&
+      elementPos.idx >= 0 && elementPos.idx < state.spec.scenes.length) {
+    var elementScene = state.spec.scenes[elementPos.idx];
+    if (elementScene.type !== "lottie" && isFinite(elementPos.offsetX) &&
+        isFinite(elementPos.offsetY)) {
+      var htmlElementKey = typeof elementPos.key === "string" &&
+          /^html-\d+-\d+$/.test(elementPos.key) ? elementPos.key : "";
+      if (elementScene.type === "html") {
+        if (!htmlElementKey) return;
+        var offsets = elementScene.element_offsets;
+        if (!offsets || typeof offsets !== "object" || Array.isArray(offsets)) {
+          offsets = elementScene.element_offsets = {};
+        }
+        offsets[htmlElementKey] = {
+          x: Math.round(elementPos.offsetX * 100) / 100,
+          y: Math.round(elementPos.offsetY * 100) / 100,
+        };
+      } else {
+        elementScene.offset_x = Math.round(elementPos.offsetX * 100) / 100;
+        elementScene.offset_y = Math.round(elementPos.offsetY * 100) / 100;
+      }
+      $("spec").value = JSON.stringify(state.spec, null, 2);
+      selectScene(elementPos.idx, false);
+      persistRecompose();
+    }
   }
 });
 $("pv").addEventListener("load", function () { fitPreview(); pushRange(); });

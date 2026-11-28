@@ -116,6 +116,16 @@ $("btn-log").onclick = function () {
   el.classList.toggle("open");
   this.classList.toggle("on", el.classList.contains("open"));
 };
+$("btn-timeline").onclick = function () {
+  var dock = document.querySelector(".dock");
+  var collapsed = dock.classList.toggle("collapsed");
+  this.textContent = collapsed ? "展开" : "收起";
+  this.title = collapsed ? "展开时间轴" : "收起时间轴";
+  this.setAttribute("aria-label", this.title);
+  this.setAttribute("aria-expanded", String(!collapsed));
+  $("timeline").setAttribute("aria-hidden", String(collapsed));
+  requestAnimationFrame(fitPreview);
+};
 /* 左栏四面板统一切换（项目/对话/模板/品牌）：tab 高亮 + 面板互斥。
    对话（chat）是主面板——HF 的 chat 左栏形态。 */
 function switchLeftPanel(name) {

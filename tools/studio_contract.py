@@ -42,12 +42,12 @@ EXTERNAL_ASSET_PREFIX = "/__xmedia_media__/"
 
 def parse_scenes(html):
     """契约页的场景清单：div 且同时带 data-start/data-duration——合成根
-    （data-composition-id）是容器不是场景，排除。
-    返回 [{id, start, dur, label}]（秒）。"""
+    （data-composition-id）与 Lottie 内部宿主（data-lottie-src）不是场景，
+    排除。返回 [{id, start, dur, label}]（秒）。"""
     scenes = []
     for m in re.finditer(r'<div\b([^>]*)>', html, re.S):
         attrs = m.group(1)
-        if "data-composition-id" in attrs:
+        if "data-composition-id" in attrs or "data-lottie-src" in attrs:
             continue
         start = re.search(r'data-start="([\d.]+)"', attrs)
         dur = re.search(r'data-duration="([\d.]+)"', attrs)

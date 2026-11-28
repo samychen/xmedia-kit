@@ -53,6 +53,8 @@ class XMEDIA_MEDIA_EXPORT LottieAnimation {
   double src_fps_ = 0.0;
   int surface_w_ = 0;
   int surface_h_ = 0;
+  double speed_ = 1.0;
+  bool loop_ = true;
 };
 
 }  // namespace lottie

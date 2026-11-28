@@ -55,6 +55,20 @@ TEST(HtmlRectsPayloadTest, ParsesTheDocumentedShape) {
   EXPECT_EQ(el.ordinal, 0);
 }
 
+TEST(HtmlRectsPayloadTest, ParsesLottiePlaybackState) {
+  HtmlRectsSnapshot snap;
+  ASSERT_TRUE(ParseHtmlRectsPayload(
+      "{\"elements\":[{\"id\":\"motion\",\"x\":0,\"y\":0,\"w\":100,"
+      "\"h\":100,\"lottie_src\":\"pulse.json\",\"lottie_loop\":false,"
+      "\"playback_rate\":1.5}]}", &snap));
+  ASSERT_EQ(snap.elements.size(), 1u);
+  EXPECT_TRUE(snap.elements[0].has_lottie_src);
+  EXPECT_EQ(snap.elements[0].lottie_src, "pulse.json");
+  EXPECT_TRUE(snap.elements[0].has_lottie_loop);
+  EXPECT_FALSE(snap.elements[0].lottie_loop);
+  EXPECT_DOUBLE_EQ(snap.elements[0].playback_rate, 1.5);
+}
+
 TEST(HtmlRectsPayloadTest, EmptySnapshotAndMissingElementsAreLegal) {
   HtmlRectsSnapshot snap;
   EXPECT_TRUE(ParseHtmlRectsPayload("{}", &snap));
@@ -354,6 +368,27 @@ TEST(HtmlElementsMetaExportTest, WritesRenderStateOnlyWhenSampled) {
   ASSERT_NE(faded_pos, std::string::npos);
   EXPECT_LT(plain_pos, faded_pos);
   EXPECT_EQ(json.substr(plain_pos, faded_pos - plain_pos).find("\"opacity\""),
+            std::string::npos);
+}
+
+TEST(HtmlElementsMetaExportTest, WritesLottiePlaybackState) {
+  HtmlElementMetaTable table;
+  HtmlRectsSnapshot snap;
+  HtmlElementRect motion = MakeRect("motion", 0, 0, 100, 100);
+  motion.has_lottie_src = true;
+  motion.lottie_src = "pulse.json";
+  motion.has_playback_rate = true;
+  motion.playback_rate = 1.5;
+  motion.has_lottie_loop = true;
+  motion.lottie_loop = false;
+  snap.elements.push_back(motion);
+  table.Merge(snap);
+
+  HtmlElementMetaDoc doc;
+  doc.report.entries = table.entries();
+  const std::string json = BuildElementsMetaJson(doc);
+  EXPECT_NE(json.find("\"lottie\":{\"src\":\"pulse.json\",\"speed\":1.50,"
+                      "\"loop\":false}"),
             std::string::npos);
 }
 

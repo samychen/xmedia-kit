@@ -190,6 +190,8 @@ bool ReadRectElement(JsonCursor& c, int ordinal, HtmlElementRect* out) {
   double playback_rate = 1.0;
   bool has_lottie_src = false;
   std::string lottie_src;
+  bool has_lottie_loop = false;
+  bool lottie_loop = true;
   bool has_composition_id = false;
   std::string composition_id;
   bool has_src = false;
@@ -378,6 +380,20 @@ bool ReadRectElement(JsonCursor& c, int ordinal, HtmlElementRect* out) {
         has_has_audio = true;
         has_audio = v;
       }
+    } else if (key == "lottie_loop") {
+      c.SkipWs();
+      if (c.Peek('t') || c.Peek('f')) {
+        const bool v = !c.Peek('f');
+        const bool ok = v ? c.Eat('t') && c.Eat('r') && c.Eat('u') &&
+                                c.Eat('e')
+                          : c.Eat('f') && c.Eat('a') && c.Eat('l') &&
+                                c.Eat('s') && c.Eat('e');
+        if (!ok) {
+          return false;
+        }
+        has_lottie_loop = true;
+        lottie_loop = v;
+      }
     } else if (key == "lottie_src" || key == "composition_id" ||
                key == "composition_src" || key == "composition_variables" ||
                key == "variable_values") {
@@ -494,6 +510,8 @@ bool ReadRectElement(JsonCursor& c, int ordinal, HtmlElementRect* out) {
   out->playback_rate = playback_rate;
   out->has_lottie_src = has_lottie_src;
   out->lottie_src = std::move(lottie_src);
+  out->has_lottie_loop = has_lottie_loop;
+  out->lottie_loop = lottie_loop;
   out->has_composition_id = has_composition_id;
   out->composition_id = std::move(composition_id);
   out->has_src = has_src;

@@ -377,7 +377,7 @@ filmstrip 立刻不同。旁白拟合时长的片段（有 `narration`）拒绝�
 
 | 功能 | 命令 / spec 字段 |
 |---|---|
-| 场景模板（7 类） | `hf_compose`，spec `scenes[].type`：`title`/`text`/`outro`/`quote`/`list`/`stats`/`comparison` |
+| 场景模板（9 类） | `hf_compose`，spec `scenes[].type`：`title`/`text`/`outro`/`quote`/`list`/`stats`/`comparison`/`html`/`lottie` |
 | 片段切割 / 源内起点 | Studio 时间轴 `S`（或工具栏「切割」/ 右键片段）→ 后写入 `scenes[].video_from`（秒，源视频内起点）→ `<video data-media-start>` → 导出侧按该时刻取帧、混音按同一点修剪音轨 |
 | 入场动画（6 种 + none） | `scenes[].animation`：`fade_in`/`fade_in_up`/`fade_in_down`/`slide_in_left`/`slide_in_right`/`scale_in`，`none` = 硬切进入 |
 | 画幅预设 | `composition.format`：`16:9` / `9:16` / `1:1` / `4:5`（覆盖 width/height） |
@@ -388,6 +388,8 @@ filmstrip 立刻不同。旁白拟合时长的片段（有 `narration`）拒绝�
 | 导出时钟 | `--clock seek`（页面契约，帧级精确，默认推荐）/ `virtual_time`（VT 步进）/ `live`（墙钟） |
 | 编码器 / 封装 | `--codec mjpeg`（默认，基础构建）/ `libx264`（x264 依赖层开启时）；输出封装按扩展名 `mp4`/`gif`/`webm`/`mov` |
 | Lottie 叠加 | `html_bake --lottie <path> [--lottie-z N] [--lottie-speed S] [--lottie-loop N]`（z 垫在 HTML 元素之下，bake 时钟驱动） |
+| Lottie 场景 | `scenes[].type: "lottie"` + `src` / `speed` / `loop` / `x` / `y`；Studio 模板库提供 `lottie-pulse` 内置入口，也可在 Inspector 添加、编辑、预览并随 MP4 导出。`x`/`y` 是宿主中心的归一化位置（0~1，默认 0.5），可在主预览直接拖拽，释放后写回 spec 并重组。内置素材会自动复制进项目；浏览器预览内联离线播放器与 JSON；CEF 导出走 rlottie 原生层，同一份场景时钟与宿主矩形驱动 |
+| 模板元素定位 | 内置文本场景拖动 `.scene-stack`，`outro` 拖动 `.scene-inv`；自定义模板用 `drag_selector` 显式指定可见内容组（支持逗号分隔的简单 class/id/tag 选择器）。HTML 场景只标记 `.anim*` 内容元素，无匹配时回落 `.content`/`.stage` 等语义容器，绝不标记 `.scene-html-root`/`.wrap` 或背景装饰；每个元素独立存 `element_offsets[data-mc-drag-id] = {x, y}`，旧 `offset_x`/`offset_y` 仅作内容元素默认值。位移用独立 CSS `translate` 叠加，不干扰 GSAP `transform`；拖拽保持播放时间、播放状态、选中与无关 spec 字段，CEF 导出自然光栅化偏移 |
 | 页面数据注入 | `html_bake --data '<json>'`（`window.update(d)` 契约，首帧后注入一次） |
 | 嵌套合成 + 变量 | spec `content` 手写 `data-composition-src` / `data-variable-values`（注入 runtime 页内挂载，子合成经 `__hyperframes.getVariables()` 消费） |
 | 元数据导出 | 自动产出 `<out>.html_elements.json`（元素时序/矩形，毫秒域；调试与合成工具消费）。`video`/`audio` 元素额外带逐帧渲染态 `opacity`（自身 × 祖先）与 `clip`（祖先 `clip-path(inset)` 交集）——转场 / 入场动画就是靠它落到视频原生层上的 |
@@ -458,7 +460,7 @@ say/网络）——`ctest -R hf_tts_smoke`。
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| type | string | `"text"` | 场景类型：`title` / `text` / `outro` / `quote` / `list` / `stats` / `comparison` |
+| type | string | `"text"` | 场景类型：`title` / `text` / `outro` / `quote` / `list` / `stats` / `comparison` / `html` / `lottie` |
 | text | string | `""` | 主文本 |
 | subtitle | string | `""` | 副文本（仅 title 类型）|
 | duration | float | 3 | 秒制时长（有 narration 时被拟合值覆盖，见下）|
@@ -474,6 +476,14 @@ say/网络）——`ctest -R hf_tts_smoke`。
 | video_from | number | `0` | 源视频内起点（秒）：该场景从素材的第 `video_from` 秒开始取画面 / 音轨，写进 `<video data-media-start>`（与 `data-start` 同单位：秒）。片段切割的产物——后段 = 刀口偏移，0 时完全不发该属性（未切割的 spec 产物逐字节不变）|
 | captions | array | — | **场景相对秒**的分段字幕 `[{start, end, text}]`；优先于顶层 `captions.segments`。有分段时不再渲染「旁白整段字幕」|
 | sfx | string | — | 场景级音效覆盖（覆盖关键词与类型默认）|
+| src | string | — | Lottie 本地 JSON 路径（相对 spec 目录或绝对路径）；仅 `lottie` 类型使用，禁止远程/脚本 URL |
+| speed | number | `1` | Lottie 播放速度，范围 `0.1~4` |
+| loop | bool | `true` | Lottie 是否循环；为 `false` 时停在末帧 |
+| x | number | `0.5` | Lottie 宿主中心的归一化水平位置（0~1）；Studio 主预览可拖拽写回 |
+| y | number | `0.5` | Lottie 宿主中心的归一化垂直位置（0~1）；Studio 主预览可拖拽写回 |
+| offset_x | number | `0` | 非 Lottie 场景可见内容组的水平像素偏移；HTML 场景仅作为各内容元素的默认值，不移动背景、视频或字幕 |
+| offset_y | number | `0` | 非 Lottie 场景可见内容组的垂直像素偏移；自定义模板通过 `drag_selector` 指定内容组 |
+| element_offsets | object | `{}` | 仅 HTML：内容元素独立像素偏移，键为 `data-mc-drag-id`（`html-场景序号-元素序号`），值为 `{x, y}`；逐元素覆盖旧 `offset_x`/`offset_y` 默认值 |
 
 ### captions（分段字幕，全局时间轴）
 
@@ -505,6 +515,8 @@ say/网络）——`ctest -R hf_tts_smoke`。
 | list | `items[]`（字符串数组，或用 `content[]`）|
 | stats | `value`（大数字）、`description` |
 | comparison | `left` / `right`（列标题）、`left_items[]` / `right_items[]` |
+| html | `html`（安全子集）、`css` |
+| lottie | `src`（本地 JSON）、`speed`（0.1~4）、`loop`（布尔）、`x`/`y`（中心位置 0~1） |
 
 旁白驱动时长拟合：`narration` 优先于 `duration`——场景 clip 窗口与 GSAP 入场游标**同源拟合**，逐场景对齐旁白长度（AI-auto-generate-video 模式）。
 
@@ -766,7 +778,7 @@ html_bake 按扩展名定封装）× 帧率（24/30/60）；后台子进程渲�
    `{"reply","spec"}` JSON。**密钥只在服务端**，不下发浏览器。
 
 `hf_agent.validate_spec()` 是所有外部 spec 的硬门：结构、schema 版本、
-场景类型（7 类 + 自定义模板名）、时长范围、禁止远程/脚本 URL、规模上限。
+场景类型（9 类 + 自定义模板名）、时长范围、禁止远程/脚本 URL、规模上限。
 校验不过直接拒绝写回——延续「agent 不手写 HTML、按 schema 填 spec JSON」
 的约定。`/api/state` 的 `agent.llm` 会在面板上显示当前是「本地规则引擎」
 还是「LLM + 本地规则」。

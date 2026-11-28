@@ -44,6 +44,41 @@ IMPORT_MEDIA_EXTS = ({".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"} |
 FILE_EXTS = AUDIO_EXTS | IMPORT_MEDIA_EXTS | {
     ".txt", ".json", ".html", ".png", ".jpg", ".jpeg", ".webp", ".svg",
     ".js", ".css"}
+BUILTIN_LOTTIE_TEMPLATE = {
+    "name": "lottie-pulse",
+    "description": "内置 Lottie 动效：脉冲光环与呼吸核心",
+    "slots": ["src", "speed", "loop"],
+    "preview_html": (
+        '<div class="tpl-lottie-pulse">'
+        '<svg viewBox="0 0 512 512" aria-hidden="true">'
+        '<defs><radialGradient id="lottie-glow">'
+        '<stop offset="0" stop-color="#ff6ba8" stop-opacity=".55"/>'
+        '<stop offset="1" stop-color="#ff6ba8" stop-opacity="0"/>'
+        '</radialGradient></defs>'
+        '<circle cx="256" cy="256" r="210" fill="url(#lottie-glow)"/>'
+        '<circle class="lottie-ring" cx="256" cy="256" r="126" '
+        'fill="none" stroke="#ff6ba8" stroke-width="26"/>'
+        '<circle class="lottie-core" cx="256" cy="256" r="62" '
+        'fill="#ff6ba8"/>'
+        '</svg><strong>Lottie Motion</strong>'
+        '<span>Pulse · Loop · Local JSON</span></div>'),
+    "preview_css": (
+        '.tpl-lottie-pulse{height:100%;display:flex;flex-direction:column;'
+        'align-items:center;justify-content:center;gap:18px;'
+        'background:radial-gradient(circle at 50% 42%,#321b35 0%,'
+        '#11131a 58%,#0b0c12 100%);color:#fff;font-family:Inter,'
+        "'PingFang SC',sans-serif;}"
+        '.tpl-lottie-pulse svg{width:36%;height:60%;overflow:visible;}'
+        '.tpl-lottie-pulse strong{font-size:52px;letter-spacing:-.03em;}'
+        '.tpl-lottie-pulse span{font-size:25px;color:#c7a6bd;'
+        'letter-spacing:.08em;text-transform:uppercase;}'
+        '.lottie-ring,.lottie-core{transform-box:fill-box;'
+        'transform-origin:center;animation:lottie-pulse 1.2s '
+        'ease-in-out infinite alternate;}'
+        '.lottie-core{animation-delay:-.35s;}'
+        '@keyframes lottie-pulse{from{transform:scale(.82);opacity:.58;}'
+        'to{transform:scale(1.08);opacity:1;}}'),
+}
 # 契约页里 hf_compose 写入的绝对文件系统路径（assets/sfx/*.wav）在
 # file:// 烘焙下可用，但 HTTP 预览会把 "/Users/..." 当成 URL 绝对路径而
 # 404。服务模式下改写为这个只读映射前缀，契约文件本身保持不变。
@@ -107,6 +142,10 @@ def build_chrome(total_s, scenes, mix_url=""):
   #__mc-studio-time {{ min-width: 92px; text-align: right;
     font-variant-numeric: tabular-nums; }}
   [data-start] {{ cursor: pointer; }}
+  html.mc-studio-embed .scene-lottie-host {{ cursor: grab; touch-action: none; }}
+  html.mc-studio-embed .scene-lottie-host.mc-lottie-dragging {{ cursor: grabbing; }}
+  html.mc-studio-embed .scene [data-mc-drag-root="true"] {{ cursor: grab; touch-action: none; }}
+  html.mc-studio-embed .scene.mc-template-dragging [data-mc-drag-root="true"] {{ cursor: grabbing; }}
   .mc-studio-sel {{ outline: 3px solid #ff5c7a; outline-offset: -3px; }}
   /* Studio 实时预览是真实浏览器，没有 CEF 烘焙侧的原生视频层，
      必须让 .scene-video 可见；烘焙侧不注入本 chrome，不受影响。 */
@@ -147,6 +186,7 @@ def build_chrome(total_s, scenes, mix_url=""):
   // 嵌入 Studio 服务模式：父页自带传输条，内嵌 chrome 让位。
   var EMBED = /[?&]embed=1(?:&|$)/.test(location.search) &&
               window.parent !== window;
+  if (EMBED) {{ document.documentElement.classList.add("mc-studio-embed"); }}
   var bar = document.getElementById("__mc-studio-bar");
   var btn = document.getElementById("__mc-studio-play");
   var label = document.getElementById("__mc-studio-time");
@@ -384,6 +424,10 @@ def build_chrome(total_s, scenes, mix_url=""):
         }} else if (typeof tl.seek === "function") {{ tl.seek(sec); }}
       }} catch (e) {{}}
     }});
+    // GSAP 定位会抑制回调，而 Lottie 只订阅 onUpdate，需显式补当前帧。
+    if (typeof window.__mcLottieSeek === "function") {{
+      try {{ window.__mcLottieSeek(sec + 1e-3); }} catch (e) {{}}
+    }}
     if (typeof window.__mcApplyTimeline === "function") {{
       try {{ window.__mcApplyTimeline(sec * 1000); }} catch (e) {{}}
     }} else if (typeof window.seek === "function") {{
@@ -642,6 +686,211 @@ def build_chrome(total_s, scenes, mix_url=""):
     }}
   }});
   var lastSel = null;
+  var lottieDrag = null, templateDrag = null, suppressClick = false;
+  function sceneIndex(scene) {{
+    if (!scene) {{ return -1; }}
+    for (var i = 0; i < SCENES.length; i++) {{
+      if (SCENES[i].id === scene.id) {{ return i; }}
+    }}
+    return -1;
+  }}
+  function playbackState() {{
+    return {{ playing: playing, loop: loop, rate: rate, muted: !audioOn }};
+  }}
+  function suppressDragClick() {{
+    suppressClick = true;
+    setTimeout(function () {{ suppressClick = false; }}, 0);
+  }}
+  function setLottiePosition(host, x, y) {{
+    host.style.setProperty("--lottie-x", (x * 100) + "%");
+    host.style.setProperty("--lottie-y", (y * 100) + "%");
+    host.setAttribute("data-lottie-x", String(x));
+    host.setAttribute("data-lottie-y", String(y));
+  }}
+  function moveLottie(ev) {{
+    if (!lottieDrag || ev.pointerId !== lottieDrag.pointerId) {{ return; }}
+    ev.preventDefault();
+    var rect = lottieDrag.rect;
+    var x = (ev.clientX - lottieDrag.offsetX - rect.left) / rect.width;
+    var y = (ev.clientY - lottieDrag.offsetY - rect.top) / rect.height;
+    lottieDrag.x = Math.max(0, Math.min(1, x));
+    lottieDrag.y = Math.max(0, Math.min(1, y));
+    if (Math.abs(ev.clientX - lottieDrag.pointerX) > 2 ||
+        Math.abs(ev.clientY - lottieDrag.pointerY) > 2) {{
+      lottieDrag.moved = true;
+    }}
+    setLottiePosition(lottieDrag.host, lottieDrag.x, lottieDrag.y);
+  }}
+  function finishLottieDrag(ev, commit) {{
+    if (!lottieDrag || ev.pointerId !== lottieDrag.pointerId) {{ return; }}
+    if (commit) {{ moveLottie(ev); }}
+    var drag = lottieDrag;
+    lottieDrag = null;
+    drag.host.classList.remove("mc-lottie-dragging");
+    if (drag.host.hasPointerCapture && drag.host.hasPointerCapture(ev.pointerId)) {{
+      drag.host.releasePointerCapture(ev.pointerId);
+    }}
+    if (!commit) {{
+      setLottiePosition(drag.host, drag.startX, drag.startY);
+      return;
+    }}
+    if (drag.moved) {{ suppressDragClick(); }}
+    var x = Math.round(drag.x * 10000) / 10000;
+    var y = Math.round(drag.y * 10000) / 10000;
+    setLottiePosition(drag.host, x, y);
+    if (window.parent !== window) {{
+      try {{ window.parent.postMessage({{
+        mcStudioLottiePosition: {{ idx: drag.idx, x: x, y: y,
+          playback: drag.playback }}
+      }}, "*"); }} catch (e) {{}}
+    }}
+  }}
+  function templateContentNode(scene, target) {{
+    var node = target.closest('[data-mc-drag-root="true"]');
+    return node && scene.contains(node) ? node : null;
+  }}
+  function templateNodeVisible(node) {{
+    for (var current = node; current && current.nodeType === 1;
+         current = current.parentElement) {{
+      var style = getComputedStyle(current);
+      if (style.display === "none" || style.visibility === "hidden" ||
+          style.visibility === "collapse" || parseFloat(style.opacity) <= 0.05) {{
+        return false;
+      }}
+    }}
+    var rect = node.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }}
+  function templateNodeAtPoint(scene, x, y) {{
+    if (typeof document.elementsFromPoint === "function") {{
+      var hits = document.elementsFromPoint(x, y);
+      for (var i = 0; i < hits.length; i++) {{
+        var node = templateContentNode(scene, hits[i]);
+        if (node && templateNodeVisible(node)) {{ return node; }}
+      }}
+      return null;
+    }}
+    var target = document.elementFromPoint(x, y);
+    var fallback = target && templateContentNode(scene, target);
+    return fallback && templateNodeVisible(fallback) ? fallback : null;
+  }}
+  function templateOffset(node) {{
+    return {{
+      x: parseFloat(node.getAttribute("data-mc-offset-x")) || 0,
+      y: parseFloat(node.getAttribute("data-mc-offset-y")) || 0
+    }};
+  }}
+  function setTemplatePosition(node, x, y) {{
+    node.style.setProperty("--mc-drag-x", x + "px");
+    node.style.setProperty("--mc-drag-y", y + "px");
+    node.setAttribute("data-mc-offset-x", String(x));
+    node.setAttribute("data-mc-offset-y", String(y));
+  }}
+  function moveTemplate(ev) {{
+    if (!templateDrag || ev.pointerId !== templateDrag.pointerId) {{ return; }}
+    ev.preventDefault();
+    var drag = templateDrag;
+    if (Math.abs(ev.clientX - drag.pointerX) > 2 ||
+        Math.abs(ev.clientY - drag.pointerY) > 2) {{
+      drag.moved = true;
+    }}
+    drag.x = Math.max(-drag.rect.width, Math.min(drag.rect.width,
+        drag.startX + ev.clientX - drag.pointerX));
+    drag.y = Math.max(-drag.rect.height, Math.min(drag.rect.height,
+        drag.startY + ev.clientY - drag.pointerY));
+    setTemplatePosition(drag.node, drag.x, drag.y);
+  }}
+  function finishTemplateDrag(ev, commit) {{
+    if (!templateDrag || ev.pointerId !== templateDrag.pointerId) {{ return; }}
+    if (commit) {{ moveTemplate(ev); }}
+    var drag = templateDrag;
+    templateDrag = null;
+    drag.scene.classList.remove("mc-template-dragging");
+    if (drag.scene.hasPointerCapture && drag.scene.hasPointerCapture(ev.pointerId)) {{
+      drag.scene.releasePointerCapture(ev.pointerId);
+    }}
+    if (!commit) {{
+      setTemplatePosition(drag.node, drag.startX, drag.startY);
+      return;
+    }}
+    if (drag.moved) {{ suppressDragClick(); }}
+    var x = Math.round(drag.x * 100) / 100;
+    var y = Math.round(drag.y * 100) / 100;
+    setTemplatePosition(drag.node, x, y);
+    if (window.parent !== window) {{
+      try {{ window.parent.postMessage({{
+        mcStudioElementPosition: {{ idx: drag.idx, offsetX: x, offsetY: y,
+          key: drag.key || "", playback: drag.playback }}
+      }}, "*"); }} catch (e) {{}}
+    }}
+  }}
+  document.addEventListener("pointerdown", function (ev) {{
+    if (!EMBED || ev.button !== 0 || lottieDrag || templateDrag) {{ return; }}
+    var host = ev.target.closest(".scene-lottie-host");
+    if (host) {{
+      var scene = host.closest(".scene");
+      var idx = sceneIndex(scene);
+      var rect = scene.getBoundingClientRect();
+      var hostRect = host.getBoundingClientRect();
+      if (idx < 0 || rect.width <= 0 || rect.height <= 0) {{ return; }}
+      var playback = playbackState();
+      var centerX = hostRect.left + hostRect.width / 2;
+      var centerY = hostRect.top + hostRect.height / 2;
+      lottieDrag = {{
+        pointerId: ev.pointerId, host: host, idx: idx, rect: rect,
+        pointerX: ev.clientX, pointerY: ev.clientY, moved: false,
+        offsetX: ev.clientX - centerX, offsetY: ev.clientY - centerY,
+        x: (centerX - rect.left) / rect.width,
+        y: (centerY - rect.top) / rect.height,
+        startX: (centerX - rect.left) / rect.width,
+        startY: (centerY - rect.top) / rect.height,
+        playback: playback
+      }};
+      host.classList.add("mc-lottie-dragging");
+      host.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+      try {{ window.parent.postMessage({{ mcStudioSelect: idx }}, "*"); }} catch (e) {{}}
+      return;
+    }}
+    var templateScene = ev.target.closest(".scene");
+    var templateNode = templateScene && templateNodeAtPoint(
+      templateScene, ev.clientX, ev.clientY);
+    if (!templateScene ||
+        templateScene.getAttribute("data-mc-draggable") !== "true" ||
+        !templateNode) {{ return; }}
+    var templateIdx = sceneIndex(templateScene);
+    var templateRect = templateScene.getBoundingClientRect();
+    if (templateIdx < 0 || templateRect.width <= 0 || templateRect.height <= 0) {{ return; }}
+    var templatePlayback = playbackState();
+    var offset = templateOffset(templateNode);
+    templateDrag = {{
+      pointerId: ev.pointerId, scene: templateScene, node: templateNode,
+      idx: templateIdx, key: templateNode.getAttribute("data-mc-drag-id") || "",
+      rect: templateRect, pointerX: ev.clientX, pointerY: ev.clientY,
+      moved: false, startX: offset.x, startY: offset.y,
+      x: offset.x, y: offset.y, playback: templatePlayback
+    }};
+    templateScene.classList.add("mc-template-dragging");
+    templateScene.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+    try {{ window.parent.postMessage({{ mcStudioSelect: templateIdx }}, "*"); }} catch (e) {{}}
+  }}, true);
+  document.addEventListener("pointermove", function (ev) {{
+    moveLottie(ev);
+    moveTemplate(ev);
+  }}, true);
+  document.addEventListener("pointerup", function (ev) {{
+    finishLottieDrag(ev, true);
+    finishTemplateDrag(ev, true);
+  }}, true);
+  document.addEventListener("pointercancel", function (ev) {{
+    finishLottieDrag(ev, false);
+    finishTemplateDrag(ev, false);
+  }}, true);
+  document.addEventListener("lostpointercapture", function (ev) {{
+    finishLottieDrag(ev, false);
+    finishTemplateDrag(ev, false);
+  }}, true);
   // 元素语义类 → spec 字段映射（元素级画布：点哪个元素，编辑器就
   // 定位到哪个字段）。自定义模板元素（data-tpl）按类名近似映射。
   var FIELD_BY_CLASS = [
@@ -658,16 +907,18 @@ def build_chrome(total_s, scenes, mix_url=""):
   document.addEventListener("click", function (ev) {{
     var el = ev.target.closest("[data-start]");
     if (!el || el.tagName === "AUDIO") {{ return; }}
+    var scene = el.closest(".scene");
+    if (!scene) {{ return; }}
     var idx = -1;
     for (var i = 0; i < SCENES.length; i++) {{
-      if (SCENES[i].id === el.id) {{ idx = i; break; }}
+      if (SCENES[i].id === scene.id) {{ idx = i; break; }}
     }}
     if (idx < 0) {{ return; }}
-    el.classList.add("mc-studio-sel");
-    if (lastSel && lastSel !== el) {{
+    scene.classList.add("mc-studio-sel");
+    if (lastSel && lastSel !== scene) {{
       lastSel.classList.remove("mc-studio-sel");
     }}
-    lastSel = el;
+    lastSel = scene;
     var field = "";
     var hit = ev.target.closest(
       ".scene-title,.scene-subtitle,.scene-body,.scene-item," +
@@ -1234,6 +1485,7 @@ class StudioServer:
             spec = self.current_spec
             if spec is None:
                 raise RuntimeError("未绑定 spec")
+            self._materialize_lottie_assets(spec)
             sha = hashlib.sha256(json.dumps(
                 spec, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
             hf_compose._spec_dir = os.path.dirname(self.spec_path) or "."
@@ -2130,6 +2382,29 @@ class StudioServer:
     def _spec_root(self):
         return os.path.dirname(self.spec_path) if self.spec_path else self.spec_dir
 
+    def _materialize_lottie_assets(self, spec):
+        project_root = os.path.realpath(self._spec_root())
+        builtin_root = os.path.realpath(os.path.join(ROOT_DIR, "assets", "lottie"))
+        for scene in (spec.get("scenes") or []):
+            if not isinstance(scene, dict) or scene.get("type") != "lottie":
+                continue
+            src = scene.get("src")
+            if not isinstance(src, str) or os.path.isabs(src):
+                continue
+            normalized = src.replace("\\", "/")
+            if not normalized.startswith("assets/lottie/"):
+                continue
+            dest = os.path.realpath(os.path.join(project_root, normalized))
+            builtin = os.path.realpath(os.path.join(ROOT_DIR, normalized))
+            if not dest.startswith(project_root + os.sep):
+                continue
+            if not builtin.startswith(builtin_root + os.sep):
+                continue
+            if os.path.isfile(dest) or not os.path.isfile(builtin):
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copyfile(builtin, dest)
+
     def _apply_spec(self, spec):
         """外部（Agent / import / LLM）产出的 spec 统一走校验 → 写回 → 重组。"""
         import hf_agent
@@ -2689,7 +2964,17 @@ class StudioServer:
             for fn in sorted(files):
                 if fn.startswith("."):
                     continue
-                if os.path.splitext(fn)[1].lower() in exts:
+                is_lottie = False
+                if os.path.splitext(fn)[1].lower() == ".json":
+                    try:
+                        with open(os.path.join(cur, fn), "r", encoding="utf-8") as f:
+                            data = json.load(f)
+                        is_lottie = (isinstance(data, dict) and
+                                     isinstance(data.get("layers"), list) and
+                                     "fr" in data)
+                    except (OSError, json.JSONDecodeError):
+                        pass
+                if os.path.splitext(fn)[1].lower() in exts or is_lottie:
                     rel = os.path.relpath(os.path.join(cur, fn), root_dir)
                     out.append(rel)
                     if len(out) >= 80:
@@ -3407,6 +3692,7 @@ def make_handler(server_ref):
                         "preview_html": inner,
                         "preview_css": css,
                     })
+                items.insert(0, dict(BUILTIN_LOTTIE_TEMPLATE))
                 self._json({"templates": items})
             elif path == "/api/inspirations":
                 # 灵感库（HF Inspirations 的本地对应）：内置示例 brief

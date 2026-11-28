@@ -2,6 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <title>xmedia Studio</title>
 </head>
 <body>
@@ -291,6 +292,7 @@
             <option value="quote">quote · 金句引文</option>
             <option value="outro">outro · 片尾收束</option>
             <option value="html">html · 自由 HTML 排版</option>
+            <option value="lottie">lottie · Lottie 动画</option>
           </select></div>
           <div id="insp-fields"></div>
         </div>
@@ -380,6 +382,7 @@
             <option value="quote">金句引文 (quote)</option>
             <option value="outro">片尾收束 (outro)</option>
             <option value="html">自由 HTML (html)</option>
+            <option value="lottie">Lottie 动画 (lottie)</option>
           </select>
           <button class="btn acc" id="sc-add-btn" title="在当前场景后添加新镜头" style="padding:3px 9px;font-size:11px">+ 添加</button>
         </div>
@@ -443,6 +446,7 @@
     <span id="tlabel">00:00.00 · 帧 0/0</span>
     <span class="hint">点选片段 · 拖动重排/跨轨 · 拖左右缘裁剪 · S 切割 · Shift+拖拽框选 · ⌘+滚轮居中缩放</span>
     <span class="sp"></span>
+    <button class="mini" id="btn-timeline" type="button" title="收起时间轴" aria-label="收起时间轴" aria-controls="timeline" aria-expanded="true">收起</button>
     <button class="mini" id="btn-log">日志</button>
   </div>
   <div class="tl-toolbar">

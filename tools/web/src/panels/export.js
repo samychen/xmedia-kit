@@ -1,6 +1,7 @@
 import { api } from "../shared/api-client.js";
 import { log, $ } from "../shared/dom.js";
 import { fps } from "../shared/time.js";
+import { persistRecompose } from "./status.js";
 
 /* ---------------- 导出面板（对齐 HF Export） ---------------- */
 export var expJob = -1, expPolling = false;
@@ -111,8 +112,10 @@ $("exp-go").onclick = function () {
   $("exp-progress-text").classList.remove("err");
   $("exp-progress-text").textContent = "准备中…";
   log("导出开始：" + quality + " / " + fmt + " / " + fps + "fps");
-  api("/api/bake", { quality: quality, fmt: fmt, fps: fps })
-    .then(function (r) { expJob = r.job; return expPoll(r.job); })
+  persistRecompose().then(function (r) {
+    if (!r) throw new Error("导出前重组失败");
+    return api("/api/bake", { quality: quality, fmt: fmt, fps: fps });
+  }).then(function (r) { expJob = r.job; return expPoll(r.job); })
     .then(handleBakeDone)
     .catch(handleBakeError);
 };

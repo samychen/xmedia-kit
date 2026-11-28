@@ -1,7 +1,7 @@
 import { expOpen } from "./export.js";
 import { renderInspector } from "./inspector.js";
 import { renderLayersPanel, renderFilesPanel, renderSettingsPanel, renderPvSceneTabs } from "./layers.js";
-import { renderSceneList, renderPresetSelect } from "./scenes.js";
+import { renderSceneList, renderPresetSelect, selectScene } from "./scenes.js";
 import { stopPhAnim } from "../preview/playhead.js";
 import { fitPreview } from "../preview/zoom.js";
 import { api } from "../shared/api-client.js";
@@ -28,7 +28,7 @@ export function renderFindings(f) {
   badge.className = "status " + (errors ? "bad" : "ok");
   badge.textContent = errors ? errors + " 个校验错误" : "契约校验通过";
 }
-export function refresh(keepSpec) {
+export function refresh(keepSpec, focusIdx, seekTime, playback) {
   return api("/api/state").then(function (s) {
     s.spec = s.spec || {};
     state = s;
@@ -72,30 +72,53 @@ export function refresh(keepSpec) {
       }).join("");
     }
     renderFindings(s.findings);
-    pendingSeek = lastTime;
+    if (focusIdx >= 0 && state.scenes[focusIdx]) selectScene(focusIdx, false);
+    pendingSeek = typeof seekTime === "number" && isFinite(seekTime)
+        ? seekTime
+        : focusIdx >= 0 && state.scenes[focusIdx]
+          ? state.scenes[focusIdx].start + 0.01 : lastTime;
     pendingApplied = false;
+    pendingPlayback = playback || null;
     // iframe 重载期间没有状态上报，先收住合成层过渡，避免游标跑向终点。
     if (phAnim) stopPhAnim(phVisual);
     playing = false;
     $("pv").src = "/preview?embed=1&t=" + Date.now();
   });
 }
-export function recompose() {
-  var spec;
-  try { spec = JSON.parse($("spec").value); }
-  catch (e) { log("spec JSON 解析失败：" + e.message, "err"); return; }
+var persistQueue = Promise.resolve();
+function readSpec() {
+  var spec = JSON.parse($("spec").value);
   spec.sfx = { enabled: $("sfx").checked };
-  api("/api/recompose", { spec: spec, no_sfx: !$("sfx").checked })
-    .then(function (r) {
-      return refresh(true).then(function () {
-        log((r.ok ? "重组成功 " : "重组完成（含校验错误）") +
-            r.duration.toFixed(1) + "s / " + r.scenes.length +
-            " 场景 / sha " + r.sha, r.ok ? "ok" : "err");
-        if (!r.ok) log("hf_validate 未过 0 errors——预览可用，导出会被拒绝",
-                       "err");
-      });
-    })
-    .catch(function (e) { log("重组失败：" + e.message, "err"); });
+  return spec;
+}
+function logRecompose(r) {
+  log((r.ok ? "重组成功 " : "重组完成（含校验错误）") +
+      r.duration.toFixed(1) + "s / " + r.scenes.length +
+      " 场景 / sha " + r.sha, r.ok ? "ok" : "err");
+  if (!r.ok) log("hf_validate 未过 0 errors——预览可用，导出会被拒绝",
+                 "err");
+}
+export function persistRecompose() {
+  var spec;
+  try { spec = readSpec(); }
+  catch (e) { log("spec JSON 解析失败：" + e.message, "err"); return Promise.resolve(null); }
+  var result = persistQueue.then(function () {
+    return api("/api/recompose", { spec: spec, no_sfx: !$("sfx").checked });
+  }).then(function (r) {
+    logRecompose(r);
+    return r;
+  }).catch(function (e) {
+    log("重组失败：" + e.message, "err");
+    return null;
+  });
+  persistQueue = result.then(function () {});
+  return result;
+}
+export function recompose(focusIdx, seekTime, playback) {
+  return persistRecompose().then(function (r) {
+    if (!r) return;
+    return refresh(true, focusIdx, seekTime, playback);
+  });
 }
 $("btn-recompose").onclick = recompose;
 $("sfx").addEventListener("change", recompose);

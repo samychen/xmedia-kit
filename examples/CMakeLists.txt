@@ -76,6 +76,7 @@ if(XMEDIA_ENABLE_FFMPEG AND XMEDIA_HAS_CEF AND TARGET xmedia::platform_glfw)
       html_bake.cc
       html_bake_args.cc
       html_bake_video_layer.cc
+      html_bake_lottie_layer.cc
       ${CMAKE_SOURCE_DIR}/media/transcode/video_element_source.cc)
   target_link_libraries(html_bake PRIVATE xmedia::xmedia-kit
       xmedia::platform_glfw xmedia::cef xmedia::transcode

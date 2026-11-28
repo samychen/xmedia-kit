@@ -52,6 +52,8 @@ std::unique_ptr<LottieAnimation> LottieAnimation::Open(
   out->src_fps_ = out->impl_->anim->frameRate();
   out->surface_w_ = sw;
   out->surface_h_ = sh;
+  out->speed_ = params.speed > 0.0 ? params.speed : 1.0;
+  out->loop_ = params.loop;
   if (out->total_frame_ <= 0 || out->src_fps_ <= 0.0) {
     LOG(ERROR) << "lottie: empty animation (frames=" << out->total_frame_
                << " fps=" << out->src_fps_ << ")";
@@ -64,8 +66,8 @@ base::scoped_refptr<VideoFrame> LottieAnimation::RenderAtMs(int64_t anim_ms) {
   if (impl_ == nullptr) {
     return nullptr;
   }
-  const int frame = ComputeLottieFrameIndex(anim_ms, /*speed=*/1.0, src_fps_,
-                                            total_frame_, /*loop=*/true);
+  const int frame = ComputeLottieFrameIndex(anim_ms, speed_, src_fps_,
+                                            total_frame_, loop_);
   const auto surface = rlottie::Surface(reinterpret_cast<uint32_t*>(
                                             impl_->render_buf.data()),
                                         static_cast<size_t>(surface_w_),
