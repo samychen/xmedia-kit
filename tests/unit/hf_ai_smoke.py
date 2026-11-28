@@ -147,6 +147,35 @@ def check_compose_captions(tmp):
     print("  分段字幕 GSAP set / 开关 / 场景级 OK")
 
 
+def check_compose_list_fields(tmp):
+    """css/html 被外部写成数组时 compose 必须归一化为字符串——str(list) 的
+    repr 会把引号与不平衡花括号注入 style 块，吞掉后续全部场景的样式。"""
+    import hf_compose as C
+    import hf_validate as V
+    C._spec_dir, C._gsap_src = tmp, "/* gsap stub */"
+    wrap_css = ".wrap{width:100%;height:100%;position:relative}"
+    spec = {"schema_version": "1.0", "composition": {"fps": 30},
+            "sfx": {"enabled": False},
+            "scenes": [
+                {"type": "html", "duration": 2,
+                 "html": '<div class="wrap">A</div>', "css": wrap_css},
+                {"type": "html", "duration": 2,
+                 "html": ['<div class="wrap">B</div>'],
+                 "css": [wrap_css, ".wrap .t{color:#fff}"]},
+                {"type": "html", "duration": 2,
+                 "html": '<div class="wrap">C</div>', "css": wrap_css}]}
+    html = C.compose(spec)
+    assert "#scene-1 ['" not in html, "list css 的 repr 泄漏进 style 块"
+    assert "['<div" not in html, "list html 的 repr 泄漏进契约页"
+    assert "#scene-1 .wrap {width:100%" in html, "list css 未拼接并作用域化"
+    assert "#scene-1 .wrap .t {color:#fff}" in html, "list css 第二条规则丢失"
+    assert '<div class="wrap">B</div>' in html, "list html 未拼接"
+    assert "#scene-2 .wrap {width:100%" in html, "后续场景样式缺失"
+    f, e, _w, _i = V.validate(html)
+    assert e == 0, f
+    print("  list 型 css/html 归一化 OK")
+
+
 def check_agent():
     import hf_agent as A
     spec = {"schema_version": "1.0",
@@ -494,13 +523,124 @@ def check_transition_window(tmp):
     print("  转场窗口（全局 0 仍开窗 / animation none 让位）OK")
 
 
+def check_track_overlap_transition(tmp):
+    import hf_compose as C
+    import hf_validate as V
+    C._spec_dir, C._gsap_src = tmp, "/* gsap stub */"
+    spec = {"schema_version": "1.0",
+            "composition": {"format": "16:9", "fps": 30},
+            "transitions": {"type": "fade", "duration": 0.5},
+            "sfx": {"enabled": False},
+            "scenes": [
+                {"type": "text", "text": "B", "duration": 2,
+                 "track": 2, "start": 3.7, "transition": "fade",
+                 "animation": "none"},
+                {"type": "text", "text": "A", "duration": 4,
+                 "track": 2, "start": 0, "transition": "none",
+                 "animation": "none"},
+                {"type": "text", "text": "Other", "duration": 3,
+                 "track": 3, "start": 3.7, "transition": "fade",
+                 "animation": "none"},
+            ]}
+    html = C.compose(spec, spec_name="overlap.json")
+    assert 'data-start="3.7"' in html, "显式起点被转场重排"
+    assert 'tl.fromTo("#scene-0"' in html and ", 3.7);" in html, \
+        "进入场景没有在实际重叠点开始淡入"
+    assert 'tl.to("#scene-1", {opacity: 0, duration: 0.3' in html, \
+        "同轨前一场景未按实际 0.3s 重叠窗出场"
+    assert 'tl.to("#scene-0"' not in html and 'tl.to("#scene-2"' not in html, \
+        "转场串到进入场景自身或另一轨道"
+    assert 'tl.fromTo("#scene-2"' not in html, "另一轨道无同轨重叠却产生转场"
+    mixed = C.compose(dict(spec, scenes=[
+        {"type": "text", "text": "Main", "duration": 4,
+         "animation": "none", "transition": "none"},
+        {"type": "text", "text": "Overlay", "duration": 2,
+         "track": 0, "start": 3.7, "transition": "fade",
+         "animation": "none"},
+    ]), spec_name="mixed-overlap.json")
+    assert 'tl.fromTo("#scene-1"' in mixed and ", 3.7);" in mixed, \
+        "主轨顺序场景与同轨定位场景重叠时没有淡入"
+    assert 'tl.to("#scene-0", {opacity: 0, duration: 0.3' in mixed, \
+        "主轨顺序场景与同轨定位场景重叠时没有按实际窗宽出场"
+    separated = C.compose(dict(spec, scenes=[
+        {"type": "text", "text": "Main", "duration": 4,
+         "animation": "none", "transition": "none"},
+        {"type": "text", "text": "Other", "duration": 2,
+         "track": 1, "start": 3.7, "transition": "fade",
+         "animation": "none"},
+    ]), spec_name="separated-overlap.json")
+    assert 'tl.fromTo("#scene-1"' not in separated and \
+        'tl.to("#scene-0"' not in separated, "顺序主轨错误串到另一轨道"
+    nested = C.compose(dict(spec, scenes=[
+        {"type": "text", "text": "A", "duration": 4,
+         "track": 2, "start": 0, "transition": "none",
+         "animation": "none"},
+        {"type": "text", "text": "B", "duration": 1.5,
+         "track": 2, "start": 1, "transition": "none",
+         "animation": "none"},
+        {"type": "text", "text": "C", "duration": 2,
+         "track": 2, "start": 3.5, "transition": "fade",
+         "animation": "none"},
+    ]), spec_name="nested-overlap.json")
+    assert 'tl.fromTo("#scene-2"' in nested and \
+        'tl.to("#scene-0", {opacity: 0, duration: 0.5' in nested, \
+        "相邻短片段不重叠时应回退到仍覆盖当前起点的前序"
+    assert 'tl.to("#scene-1"' not in nested, \
+        "已结束的相邻片段不应参与转场"
+    first_wipe = C.compose(dict(spec, scenes=[
+        {"type": "text", "text": "Later", "duration": 2,
+         "track": 2, "start": 1, "transition": "wipe",
+         "animation": "none"},
+        {"type": "text", "text": "Earlier", "duration": 2,
+         "track": 2, "start": 0, "transition": "none",
+         "animation": "none"},
+    ]), spec_name="first-wipe.json")
+    assert 'tl.fromTo("#scene-0", {clipPath:' in first_wipe, \
+        "数组首项定位较晚时仍应执行 wipe 入场"
+    appended = C.compose(dict(spec, scenes=[
+        {"type": "text", "text": "Overlay", "duration": 2,
+         "track": 2, "start": 0, "transition": "none"},
+        {"type": "text", "text": "Main", "duration": 2,
+         "transition": "none"},
+    ]), spec_name="new-main-track.json")
+    assert 'id="scene-1" class="clip scene scene-text"' in appended and \
+        re.search(r'id="scene-1"[\s\S]*?data-start="0\.0"', appended), \
+        "另一轨的显式场景不应把新主轨顺序场景挤到负起点"
+    implicit = C.compose({"schema_version": "1.0",
+        "composition": {"format": "16:9", "fps": 30},
+        "sfx": {"enabled": False},
+        "scenes": [
+            {"type": "text", "text": "A", "duration": 4,
+             "track": 2, "start": 0, "animation": "none"},
+            {"type": "text", "text": "B", "duration": 2,
+             "track": 2, "start": 3.7, "animation": "none"},
+        ]}, spec_name="implicit-overlap.json")
+    assert 'tl.fromTo("#scene-1"' not in implicit and \
+        'tl.to("#scene-0"' not in implicit, \
+        "定位重叠未声明转场时不应自动淡入或淡出"
+    global_positioned = C.compose(dict(spec, scenes=[
+        {"type": "text", "text": "A", "duration": 4,
+         "track": 2, "start": 0, "animation": "none"},
+        {"type": "text", "text": "B", "duration": 2,
+         "track": 2, "start": 3.7, "animation": "none"},
+    ]), spec_name="global-positioned-overlap.json")
+    assert 'tl.fromTo("#scene-1"' in global_positioned and \
+        'tl.to("#scene-0"' in global_positioned, \
+        "显式全局转场仍应作用于定位重叠"
+    findings, errors, _w, _i = V.validate(html)
+    assert errors == 0, findings
+    print("  同轨重叠转场（乱序数组 / 前序回退 / wipe / 轨道隔离）OK")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="hf_ai_smoke_") as tmp:
         check_asr()
         srt = make_clips(tmp)
         spec = check_import(tmp, srt)
         check_compose_captions(tmp)
+        check_compose_list_fields(tmp)
         check_transition_window(tmp)
+        check_track_overlap_transition(tmp)
         check_agent()
         check_mcp()
         check_cli_and_ui()

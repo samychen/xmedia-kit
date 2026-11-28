@@ -96,7 +96,7 @@ export function renderSceneList() {
     var dur = meta.dur || sc.duration || 3;
     var bg = /^#[0-9a-fA-F]{6}$/.test(sc.bg || "") ? sc.bg : "#23232f";
     html += '<div class="sc-card' + (i === selIdx ? " sel" : "") +
-        '" data-i="' + i + '">' +
+        (tlSelected.has(i) ? " multi" : "") + '" data-i="' + i + '">' +
         '<span class="sc-idx">' + (i < 9 ? "0" : "") + (i + 1) + '</span>' +
         '<span class="sc-swatch" style="background:' + bg + '"></span>' +
         '<div class="sc-meta"><div class="sc-title">' +
@@ -127,16 +127,20 @@ export function renderSceneList() {
     };
   }
 }
-export function selectScene(idx, doSeek) {
-  selIdx = idx;
+export function selectScenes(indices, primary, doSeek) {
+  tlSelected = new Set(indices.filter(function (idx) {
+    return Number.isInteger(idx) && idx >= 0 && idx < state.spec.scenes.length;
+  }));
+  selIdx = Number.isInteger(primary) && tlSelected.has(primary) ? primary :
+    (tlSelected.size ? Array.from(tlSelected)[0] : -1);
   renderSceneList(); renderTimeline(); renderInspector();
   var w = $("pv").contentWindow;
-  if (w) w.postMessage({ mcStudioHighlight: idx }, location.origin);
-  if (doSeek && state.scenes[idx]) seekTo(state.scenes[idx].start + 0.01);
-  // 选中后把片段滚入视图（不改变缩放），方便定位被压窄的短素材。
+  if (w && selIdx >= 0) w.postMessage({ mcStudioHighlight: selIdx }, location.origin);
+  if (doSeek && state.scenes[selIdx]) seekTo(state.scenes[selIdx].start + 0.01);
+  // 选中后把主片段滚入视图（不改变缩放），方便定位被压窄的短素材。
   var sc = $("tl-scroll");
-  if (sc && state.scenes[idx]) {
-    var s = state.scenes[idx];
+  if (sc && state.scenes[selIdx]) {
+    var s = state.scenes[selIdx];
     var left = HEAD_W + s.start * tlPPS;
     var right = left + Math.max(2, s.dur) * tlPPS;
     if (left < sc.scrollLeft + HEAD_W + 8)
@@ -144,6 +148,9 @@ export function selectScene(idx, doSeek) {
     else if (right > sc.scrollLeft + sc.clientWidth - 8)
       sc.scrollLeft = right - sc.clientWidth + 24;
   }
+}
+export function selectScene(idx, doSeek) {
+  selectScenes([idx], idx, doSeek);
 }
 export function renderPresetSelect() {
   var sel = $("sc-preset-sel");
@@ -163,8 +170,7 @@ export function renderPresetSelect() {
   sel.innerHTML = html;
   sel.value = cur;
 }
-export function addScene(typ) {
-  if (!state.spec || !Array.isArray(state.spec.scenes)) return;
+function makeScene(typ) {
   var tpl = SCENE_DEFAULTS[typ] || SCENE_DEFAULTS.text;
   var sc = structuredClone(tpl);
   var presets = state.presets || [];
@@ -173,13 +179,36 @@ export function addScene(typ) {
   if (hit && hit.bg) sc.bg = hit.bg;
   else if (state.spec.background) sc.bg = state.spec.background;
   if (hit && hit.ink) sc.text_color = hit.ink;
-  var pos = selIdx >= 0 ? Math.min(state.spec.scenes.length, selIdx + 1)
-                        : state.spec.scenes.length;
-  state.spec.scenes.splice(pos, 0, sc);
+  return sc;
+}
+
+export function addSceneAfter(idx, typ, emptyTrack) {
+  if (!state.spec || !Array.isArray(state.spec.scenes)) return;
+  var scenes = state.spec.scenes;
+  var anchor = Number.isInteger(idx) && idx >= 0 && idx < scenes.length
+    ? scenes[idx] : null;
+  var pos = anchor ? idx + 1 : scenes.length;
+  var sc = makeScene(typ);
+  if (anchor && (anchor.start !== undefined || Number(anchor.track) > 0)) {
+    var meta = state.scenes[idx] || {};
+    var end = (Number(meta.start) || 0) +
+      (Number(meta.dur) || Number(anchor.duration) || 3.5);
+    sc.track = Number(anchor.track) || 0;
+    sc.start = Math.round(end * 100) / 100;
+  } else if (!anchor && emptyTrack > 0) {
+    sc.track = emptyTrack;
+    sc.start = 0;
+  }
+  scenes.splice(pos, 0, sc);
   selIdx = pos;
+  tlSelected = new Set([pos]);
   $("spec").value = JSON.stringify(state.spec, null, 2);
-  log("已新增场景 scene-" + pos + "（" + typ + "），重组合成…");
-  recompose();
+  log("已新增场景 scene-" + pos + "（" + (typ || "text") + "），重组合成…");
+  recompose(pos);
+}
+
+export function addScene(typ) {
+  addSceneAfter(selIdx, typ);
 }
 var presetSel = $("sc-preset-sel");
 if (presetSel) {

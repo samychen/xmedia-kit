@@ -291,11 +291,70 @@ export function snapRangeDetail(start, dur, excludeIdx) {
   return { start: Math.max(0, fr), snapTime: null, snapType: null };
 }
 
+export function collapseEmptyTracks(scenes, sourceTracks) {
+  var sources = Array.from(new Set((sourceTracks || []).map(Number)))
+    .filter(function (tr) { return tr > 0; });
+  var empty = sources.filter(function (tr) {
+    return !scenes.some(function (sc) { return (Number(sc.track) || 0) === tr; });
+  });
+  if (!empty.length) return empty;
+  scenes.forEach(function (sc) {
+    var tr = Number(sc.track) || 0;
+    if (!tr) return;
+    var shift = empty.filter(function (gone) { return gone < tr; }).length;
+    if (shift) sc.track = tr - shift;
+  });
+  return empty;
+}
+
+export function timelineOverlaps(spec, metas) {
+  var groups = {};
+  (metas || []).forEach(function (meta, idx) {
+    if (!meta) return;
+    var tr = Number(((spec.scenes || [])[idx] || {}).track) || 0;
+    (groups[tr] = groups[tr] || []).push({ idx: idx, start: Number(meta.start) || 0,
+      end: (Number(meta.start) || 0) + (Number(meta.dur) || 0) });
+  });
+  var out = [];
+  Object.keys(groups).forEach(function (key) {
+    var items = groups[key].sort(function (a, b) {
+      return a.start - b.start || a.idx - b.idx;
+    });
+    for (var i = 1; i < items.length; i++) {
+      var next = items[i];
+      var prev = null;
+      for (var j = i - 1; j >= 0; j--) {
+        if (items[j].end - next.start > 0.02) {
+          prev = items[j];
+          break;
+        }
+      }
+      if (!prev) continue;
+      var sc = (spec.scenes || [])[next.idx] || {};
+      var type = sc.transition || (spec.transitions || {}).type || "none";
+      if (type === "none") continue;
+      var configured = Number((spec.transitions || {}).duration);
+      if (!isFinite(configured)) configured = 0.5;
+      if (configured <= 0 && sc.transition) configured = 0.5;
+      var overlap = prev.end - next.start;
+      var dur = Math.round(Math.min(overlap, configured,
+                                    prev.end - prev.start) * 1000) / 1000;
+      if (dur <= 0.02) continue;
+      out.push({ from: prev.idx, to: next.idx, start: next.start,
+                 dur: dur, type: type });
+    }
+  });
+  return out;
+}
+
 export function splitSceneData(sc, cut, total) {
   var tail = structuredClone(sc);
   var c = Math.round(cut * 100) / 100;
   sc.duration = c;
   tail.duration = Math.round((total - c) * 100) / 100;
+  if (sc.start !== undefined) {
+    tail.start = Math.round((Number(sc.start) + c) * 1000) / 1000;
+  }
   // 接缝必须是硬切：两段是同一素材的连续画面，继承来的入场动画 /
   // 转场会让后半段在刀口再淡入一次（画面内容没变，看起来就是"转场
   // 没反应"，总时长还会被转场重叠吃掉）。要过渡就在属性面板里给

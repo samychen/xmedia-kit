@@ -444,7 +444,7 @@
   <div class="dock-head">
     <span class="cap">时间轴</span>
     <span id="tlabel">00:00.00 · 帧 0/0</span>
-    <span class="hint">点选片段 · 拖动重排/跨轨 · 拖左右缘裁剪 · S 切割 · Shift+拖拽框选 · ⌘+滚轮居中缩放</span>
+    <span class="hint">点选 · Shift/⌘ 多选 · 框选工具 · 同轨组拖动 · 拖左右缘裁剪 · S 切割 · 区间工具拖选 · 缩放滑杆 / − +</span>
     <span class="sp"></span>
     <button class="mini" id="btn-timeline" type="button" title="收起时间轴" aria-label="收起时间轴" aria-controls="timeline" aria-expanded="true">收起</button>
     <button class="mini" id="btn-log">日志</button>
@@ -459,14 +459,19 @@
     <button class="mini" id="tl-last" title="跳到结尾" aria-label="跳到结尾">▶|</button>
     <span class="sep"></span>
     <button class="mini on" id="tl-snap" title="吸附到帧与场景边界" aria-label="吸附到帧与场景边界">吸附 开</button>
-    <button class="mini" id="tl-fit" title="适配窗口" aria-label="适配窗口">适配</button>
-    <button class="mini" id="tl-zoom-out" title="缩小时间轴" aria-label="缩小时间轴">−</button>
-    <button class="mini" id="tl-zoom-in" title="放大时间轴" aria-label="放大时间轴">+</button>
-    <button class="mini" id="tl-zoom-sel" title="放大到所选片段（双击片段也可）" aria-label="放大到所选片段（双击片段也可）">所选</button>
-    <span class="zoom-label" id="tl-zoom-label">100%</span>
+    <button class="mini" id="tl-add-track" title="新增空叠加轨" aria-label="新增空叠加轨">＋轨</button>
+    <span class="tl-zoom-box">
+      <button class="mini" id="tl-zoom-out" title="缩小时间轴" aria-label="缩小时间轴">−</button>
+      <input id="tl-zoom-slider" type="range" min="10" max="1000" step="1" value="100"
+             title="时间轴缩放：拖滑杆或用 − / +" aria-label="时间轴缩放滑杆">
+      <button class="mini" id="tl-zoom-in" title="放大时间轴" aria-label="放大时间轴">+</button>
+      <span class="zoom-label" id="tl-zoom-label">100%</span>
+    </span>
     <span class="sep"></span>
     <button class="mini" id="tl-split" title="在播放头处切开所选 / 所在片段（S）；视频片段的后半段从源内对应时刻继续" aria-label="在播放头处切开所选 / 所在片段（S）；视频片段的后半段从源内对应时刻继续">切割</button>
-    <button class="mini" id="tl-range-mode" title="区间选择：开启后可直接拖拽框选；也可 Shift + 拖拽，或按 I / O 在播放头打 in / out 点" aria-label="区间选择：开启后可直接拖拽框选；也可 Shift + 拖拽，或按 I / O 在播放头打 in / out 点">区间</button>
+    <button class="mini" id="tl-range-mode" title="区间选择：开启后可直接在片段或空白处拖拽框选；也可按 I / O 在播放头打 in / out 点" aria-label="区间选择：开启后可直接在片段或空白处拖拽框选；也可按 I / O 在播放头打 in / out 点">区间</button>
+    <button class="mini" id="tl-marquee-mode" title="框选多个片段；Shift 追加，Alt 减选" aria-label="框选多个片段；Shift 追加，Alt 减选">框选</button>
+    <button class="mini on" id="tl-follow" title="播放时自动跟随播放头；手动横向滚动会暂停" aria-label="播放时自动跟随播放头">跟随</button>
     <span class="tl-range-box" id="tl-range-box" hidden>
       <span class="tc" id="tl-range-info">--</span>
       <button class="mini" id="tl-range-play" title="从 in 点播放到 out 点" aria-label="从 in 点播放到 out 点">▶区间</button>
@@ -613,6 +618,7 @@
     <table><tbody>
       <tr><td>Space / ←→</td><td>播放暂停 / 逐帧（Shift 十帧）</td></tr>
       <tr><td>S</td><td>播放头处切割片段</td></tr>
+      <tr><td>Del / ⌫</td><td>删除选中字幕段（字幕轨点选）</td></tr>
       <tr><td>I / O</td><td>区间打点</td></tr>
       <tr><td>Ctrl/⌘ + ↵</td><td>重组合成</td></tr>
       <tr><td>Ctrl/⌘ + K</td><td>聚焦对话输入</td></tr>

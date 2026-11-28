@@ -469,6 +469,8 @@ _JS_URI_RE = re.compile(r"""(href|src|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"
 
 def _sanitize_scene_html(raw):
     """清理自由 HTML 场景中的脚本/事件处理器，保留全部排版、SVG 与内联样式能力。"""
+    if isinstance(raw, (list, tuple)):
+        raw = "\n".join(str(x) for x in raw)
     s = str(raw or "")
     s = _SCRIPT_TAG_RE.sub("", s)
     s = _EVENT_ATTR_RE.sub("", s)
@@ -478,6 +480,8 @@ def _sanitize_scene_html(raw):
 
 def _scope_scene_css(css, scope_id):
     """将场景级 CSS 隔离到 #<scope_id>，保留 @keyframes / @font-face 等顶层规则。"""
+    if isinstance(css, (list, tuple)):
+        css = "\n".join(str(x) for x in css)
     raw = re.sub(r"expression\s*\([^)]*\)", "", str(css or ""), flags=re.I)
     raw = re.sub(r"@import\b[^;]*;", "", raw, flags=re.I)
     out = []
@@ -606,14 +610,14 @@ def render_caption_html(caption, segments, idx):
 
 
 def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
-                   css_out=None, caption_segments=None):
+                   css_out=None, caption_segments=None, duration=None):
     """单场景 → clip div HTML 片段。自定义模板类型（registry 命中）
     走 {{slot}} 渲染路径，其 css 经 css_out 回传进 style 块。"""
     typ = scene.get("type", "text")
+    dur = _fit_scene_duration(scene, 3.0) if duration is None else duration
     offsets = _drag_offsets(scene, idx) if typ != "lottie" else {"offset_x": 0, "offset_y": 0}
     element_offsets = _element_offsets(scene, idx) if typ == "html" else {}
     if registry and typ in registry:
-        dur = _fit_scene_duration(scene, 3.0)
         inner, css = render_custom_template(registry[typ], scene, idx)
         inner, drag_count = _mark_drag_roots(
             inner, registry[typ].get("drag_selector"), offsets)
@@ -633,7 +637,6 @@ def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
                          f" + 自定义模板目录）")
     text = esc(scene.get("text", ""))
     subtitle = esc(scene.get("subtitle", ""))
-    dur = _fit_scene_duration(scene, 3.0)
     bg = esc(scene.get("bg", "#000000"))
     color = esc(scene.get("text_color", "#ffffff"))
     content = scene.get("content", [])
@@ -922,7 +925,7 @@ def _render_template_timeline(defn, scene):
 
 
 def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
-                    caption_segments=None, registry=None):
+                    caption_segments=None, registry=None, transition_from=None):
     """GSAP 时间线：每场景入场动画（duration 进 toVars，4 参数正确形）。
     游标与 clip 窗口同源（starts/durs 由 compose 的场景计划传入，含
     转场重叠）。转场类型 → 前一场景的出场动画（fade/slide/wipe）。
@@ -943,18 +946,25 @@ def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
             anim = DEFAULT_ANIMATION
         # 入场时长：转场场景钳到重叠窗宽（交叉期内完成过渡），其余 0.6s
         enter = 0.6
-        has_trans = idx > 0 and trans[idx] != "none" and trans_dur > 0
+        prev_override = (transition_from[idx]
+                         if isinstance(transition_from, (list, tuple)) and
+                         idx < len(transition_from) else None)
+        has_trans = ((idx > 0 or
+                      (isinstance(prev_override, int) and prev_override >= 0)) and
+                     trans[idx] != "none" and trans_dur > 0)
         if has_trans:
-            enter = max(0.3, min(0.6, trans_dur))
+            enter = (max(0.01, min(0.6, trans_dur))
+                     if isinstance(prev_override, int) and prev_override >= 0
+                     else max(0.3, min(0.6, trans_dur)))
         # 转场优先于 animation:"none"：进入侧若瞬间满不透明，前一场景的
         # 出场动画全被盖住，等于又变回硬切。声明了转场就回落默认淡入
         # （wipe 走下面的 clip-path 分支，不在此列）。
         if anim == "none" and has_trans and trans[idx] != "wipe":
             anim = DEFAULT_ANIMATION
         target = f"#scene-{idx}"
-        if anim == "none":
+        if anim == "none" and not (has_trans and trans[idx] == "wipe"):
             pass  # 硬切进入：由 data-start 的可见性切换承担
-        elif idx > 0 and trans[idx] == "wipe":
+        elif has_trans and trans[idx] == "wipe":
             # wipe = 进入侧 clip-path 揭示（不淡入）：新场景从左向右盖在
             # 旧场景上，旧场景保持原样直到窗尾——真正的擦除语义。
             lines.append(
@@ -985,12 +995,13 @@ def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
                             .replace("{start}", str(starts[idx]))
                             .replace("{dur}", str(round(durs[idx], 3))))
                 lines.append(f"  /* tl[{typ}] */\n" + frag)
-        # 转场交叉：该场景入场的同时，前一场景按类型出场。prev 取上一个
-        # 非显式定位场景——多轨叠加层（scene.start 显式）不吃主轨交叉
-        # 动画（它有自己的独立淡入），否则会被主轨场景的入场误淡出。
+        # 转场交叉：进入场景入场的同时，同轨前一场景按类型出场。顺序主轨
+        # 回退到 idx-1；显式定位场景使用 compose 预先按时间排序得到的 predecessor。
         if has_trans:
-            prev_idx = idx - 1
-            while prev_idx > 0 and scenes[prev_idx].get("start") is not None:
+            prev_idx = (prev_override if isinstance(prev_override, int) and
+                        prev_override >= 0 else idx - 1)
+            while prev_idx > 0 and scenes[prev_idx].get("start") is not None and (
+                    not isinstance(prev_override, int) or prev_override < 0):
                 prev_idx -= 1
             prev = f"#scene-{prev_idx}"
             ov = min(trans_dur, durs[prev_idx])
@@ -1139,45 +1150,80 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
                                          86400.0)
     cap_by_scene = {}
     trans_default = str(trans_cfg.get("type", "fade") or "none")
+    # 全局 transitions.type 是显式配置；定位重叠只在缺省时关闭自动 fade。
+    positioned_default = str(trans_cfg.get("type", "none") or "none")
+
+    def transition_for(scene):
+        default = trans_default if scene.get("start") is None else positioned_default
+        ttype = str(scene.get("transition") or default or "none")
+        if ttype not in ("fade", "slide-left", "slide-right", "wipe", "zoom", "blur", "none"):
+            ttype = "none"
+        sdur = trans_dur
+        if sdur <= 0 and scene.get("transition") and ttype != "none":
+            sdur = 0.5
+        return ttype, sdur
+
     scene_html_parts = []
     scene_starts = []
     starts = []
     durs = []
     trans = []
     trans_durs = []
-    cursor = 0.0
+    transition_from = []
+    scene_windows = []
+    planned_durations = []
+    planned_starts = []
+    timeline_groups = {}
+    track_cursors = {}
+    for idx, scene in enumerate(scenes):
+        ttype, sdur = transition_for(scene)
+        explicit = scene.get("start")
+        dur = _fit_scene_duration(scene, 3.0)
+        try:
+            track = float(scene.get("track") or 0)
+        except (TypeError, ValueError):
+            track = 0
+        group = timeline_groups.setdefault(track, [])
+        cursor = track_cursors.get(track, 0.0)
+        if explicit is not None:
+            pos_start = float(explicit)
+            track_cursors[track] = max(cursor, pos_start + dur)
+        else:
+            pos_start = cursor - sdur if group and ttype != "none" else cursor
+            track_cursors[track] = pos_start + dur
+        group.append((pos_start, idx, pos_start + dur))
+        scene_windows.append((ttype, sdur))
+        planned_durations.append(dur)
+        planned_starts.append(pos_start)
+    predecessors = {}
+    for group in timeline_groups.values():
+        group.sort(key=lambda item: (item[0], item[1]))
+        for pos, item in enumerate(group):
+            for prev_item in reversed(group[:pos]):
+                if prev_item[2] > item[0] + 0.001:
+                    predecessors[item[1]] = (
+                        prev_item[1], prev_item[2] - item[0])
+                    break
     registry = load_custom_templates(_spec_dir)
     tpl_css = []
     for idx, scene in enumerate(scenes):
-        ttype = (str(scene.get("transition") or trans_default) or "none")
-        if ttype not in ("fade", "slide-left", "slide-right", "wipe", "zoom", "blur", "none"):
-            ttype = "none"
-        # 场景级转场的窗口：全局 transitions.duration 是默认值，但它为 0
-        # 时场景级 transition 会连窗口都没有——类型有了、重叠窗是 0，
-        # 面板上选了 slide / wipe 却"没反应"就是这条。显式声明转场的场景
-        # 回落到 0.5s；只吃全局默认的场景仍按 0 处理（旧 spec 行为不变）。
-        sdur = trans_dur
-        if sdur <= 0 and scene.get("transition") and ttype != "none":
-            sdur = 0.5
-        # 多轨显式定位（HF 多视频轨语义）：scene.start 存在 = 该场景绝对
-        # 定位（叠加层，可与主轨重叠），不占主轨游标、转场交叉跳过。
-        explicit = scene.get("start")
-        if explicit is not None:
-            pos_start = float(explicit)
-            trans_durs.append(0.0)
-        else:
-            if idx > 0:
-                # 转场归属进入侧：本场景提前 sdur 进入前一场景的尾窗
-                cursor -= (sdur if ttype != "none" else 0.0)
-            pos_start = cursor
-            trans_durs.append(sdur)
+        ttype, sdur = scene_windows[idx]
+        pos_start = planned_starts[idx]
+        prev_idx, overlap = predecessors.get(idx, (-1, 0.0))
+        if ttype == "none":
+            prev_idx, overlap = -1, 0.0
+        trans_durs.append(round(max(0.0, min(sdur,
+                                              planned_durations[prev_idx],
+                                              overlap)), 3)
+                          if prev_idx >= 0 else 0.0)
+        transition_from.append(prev_idx)
         scene_starts.append(pos_start)
         starts.append(pos_start)
         caption = None
         cap_segs = None
         if captions_on:
             local = scene.get("captions")
-            hint = _fit_scene_duration(scene, 3.0)
+            hint = planned_durations[idx]
             if isinstance(local, list) and local:
                 cap_segs = _norm_caption_segments(local, hint)
             elif global_caps:
@@ -1189,20 +1235,19 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
                     caption = cap_text
         html, dur = gen_scene_html(scene, pos_start, idx, caption=caption,
                                    registry=registry, css_out=tpl_css,
-                                   caption_segments=cap_segs)
+                                   caption_segments=cap_segs,
+                                   duration=planned_durations[idx])
         if cap_segs:
             cap_by_scene[idx] = cap_segs
         scene_html_parts.append(html)
         durs.append(dur)
         trans.append(ttype)
-        if explicit is None:
-            cursor = pos_start + dur
-    total_duration = max([cursor] + [starts[i] + durs[i]
-                                     for i in range(len(scenes))])
+    total_duration = max(track_cursors.values(), default=0.0)
 
     # GSAP 时间线（含分段字幕的点亮/熄灭 tween）
     timeline_js = gen_timeline_js(scenes, starts, durs, trans, trans_durs,
-                                  cap_by_scene, registry=registry)
+                                  cap_by_scene, registry=registry,
+                                  transition_from=transition_from)
     lottie_hook = ""
     lottie_script = ""
     if has_lottie:

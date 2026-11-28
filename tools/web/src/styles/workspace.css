@@ -36,6 +36,8 @@
   .sc-card:hover { border-color: var(--line2); }
   .sc-card.sel { border-color: var(--acc);
                  background: rgba(109, 139, 255, .12); }
+  .sc-card.multi:not(.sel) { border-color: rgba(159, 192, 255, .5);
+                             background: rgba(109, 139, 255, .06); }
   .sc-idx { font: 11px ui-monospace, Menlo, monospace; color: var(--dim);
             width: 18px; flex: none; text-align: center; }
   .sc-swatch { width: 16px; height: 26px; border-radius: 3px; flex: none;

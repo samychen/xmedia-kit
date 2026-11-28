@@ -13,6 +13,10 @@
   .tl-toolbar .sep { width: 1px; height: 15px; background: var(--line2);
                      margin: 0 3px; }
   .tl-toolbar .mini { height: 22px; padding: 2px 7px; font-size: 10.5px; }
+  /* 缩放控件组（HF 同款）：− 滑杆 + 百分比，缩放只能经这里改变。 */
+  .tl-zoom-box { display: flex; align-items: center; gap: 5px; }
+  #tl-zoom-slider { width: 110px; height: 4px; accent-color: var(--acc);
+                    cursor: pointer; }
   .tl-toolbar .hint { font-size: 10.5px; }
   .tl-toolbar .tc { font: 11.5px ui-monospace, Menlo, monospace;
     color: #9fc0ff; background: #0d1224; border: 1px solid #2a3a68;
@@ -89,6 +93,19 @@
   .clip.scene .cap { background: linear-gradient(180deg, #3c7ad9, #2b5cb0); }
   .clip.scene.sel { border-color: #a8c4ff; z-index: 3;
     box-shadow: 0 0 0 1px #a8c4ff inset, 0 0 14px rgba(109,139,255,.45); }
+  .clip.scene.joined-left { border-left-width: 0; border-top-left-radius: 0;
+    border-bottom-left-radius: 0; }
+  .clip.scene.joined-right { border-right-width: 0; border-top-right-radius: 0;
+    border-bottom-right-radius: 0; }
+  .tl-overlap { position: absolute; top: 3px; bottom: 3px; z-index: 6;
+    min-width: 3px; overflow: hidden; pointer-events: none;
+    border-left: 1px solid #6ee7b7; border-right: 1px solid #6ee7b7;
+    background: repeating-linear-gradient(135deg, rgba(110,231,183,.34) 0 3px,
+      rgba(110,231,183,.08) 3px 6px); box-shadow: 0 0 8px rgba(110,231,183,.28); }
+  .tl-overlap .fx-badge { position: absolute; left: 2px; top: 2px;
+    padding: 0 3px; border-radius: 3px; background: #123c32;
+    color: #b8ffe7; font: 8.5px/12px ui-monospace, Menlo, monospace;
+    white-space: nowrap; }
   /* 程序化 filmstrip：按场景 bg / 类型生成连续"画面帧"。 */
   .strip { position: absolute; left: 0; right: 0; top: 14px; bottom: 0;
     display: flex; gap: 1px; padding: 1px; overflow: hidden; }
@@ -126,6 +143,14 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .clip.caption .cap { background: linear-gradient(180deg, #b4762a, #8a571d);
                        height: 100%; line-height: 20px; }
+  .clip.caption.sel { border-color: #ffd28a;
+    box-shadow: inset 0 0 0 1px rgba(255, 210, 138, .7); }
+  .clip.caption .cap-del { position: absolute; right: 1px; top: 50%;
+    transform: translateY(-50%); width: 15px; height: 15px; line-height: 14px;
+    text-align: center; border-radius: 3px; background: rgba(0, 0, 0, .5);
+    color: #ffd9a0; font-size: 11px; cursor: pointer; display: none; z-index: 3; }
+  .clip.caption:hover .cap-del, .clip.caption.sel .cap-del { display: block; }
+  .clip.caption .cap-del:hover { background: #c0392b; color: #fff; }
   .clip.audio { background: #123826; border-color: #2c8f5d; }
   .clip.audio .cap { background: rgba(19, 92, 54, .9); }
   .clip.audio .wave { position: absolute; left: 0; right: 0;
@@ -189,6 +214,11 @@
   .tl-ih.right .tc { right: 7px; }
   #timeline.range-mode, #timeline.range-mode .tl-row .tl-lane {
     cursor: cell; }
+  #timeline.marquee-mode, #timeline.marquee-mode .tl-row .tl-lane {
+    cursor: crosshair; }
+  .tl-marquee { position: fixed; z-index: 9998; pointer-events: none;
+    border: 1px solid #9fc0ff; background: rgba(109, 139, 255, .16);
+    box-shadow: 0 0 0 1px rgba(13, 17, 34, .65) inset; }
   .tl-range-box { display: inline-flex; align-items: center; gap: 3px;
     padding: 1px 4px; border-radius: 5px;
     background: rgba(109, 139, 255, .16);
@@ -231,6 +261,27 @@
 .lane-hint { position: absolute; inset: 0; display: flex; align-items: center;
   padding-left: 14px; font-size: 11px; color: rgba(255, 255, 255, .36);
   pointer-events: none; }
+
+/* 新轨道插入区（HF "+ New track" 同款）：场景轨末尾、字幕/音频之前的虚线投放位 */
+.tl-row.new-track-row { height: 34px; border-bottom: 1px dashed #2a2a3d; }
+.tl-row.new-track-row .tl-head { background: #101018; }
+.tl-row.new-track-row .h-name { color: #6f7fae; font-size: 11px; }
+.tl-row.new-track-row .h-name .dis { color: #8cb0ff; }
+.tl-row.new-track-row .h-sub { color: #4a4a63; }
+.new-track-lane { box-shadow: inset 0 0 0 1px dashed #2f2f47;
+  background: repeating-linear-gradient(45deg, #101019, #101019 8px, #13131f 8px, #13131f 16px); }
+.new-track-lane .lane-hint { color: rgba(140, 176, 255, .5); }
+body.tl-dragging .new-track-lane { box-shadow: inset 0 0 0 1.5px dashed rgba(140, 176, 255, .6); }
+body.tl-dragging .new-track-lane .lane-hint { color: rgba(140, 176, 255, .85); }
+
+/* 轨尾「+ 新增场景」：仅每条轨道最后一个场景之后一个（场景之间无 +） */
+.tl-add-end { position: absolute; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; padding: 0; z-index: 6;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px dashed #3a3a55; border-radius: 6px;
+  background: #14141f; color: #8cb0ff; font-size: 13px; line-height: 1;
+  cursor: pointer; opacity: .6; transition: opacity .12s, border-color .12s; }
+.tl-add-end:hover { opacity: 1; border-color: #8cb0ff; border-style: solid; }
 
 /* 时间轴底部添加引导（HF 空轨生成提示同款语义） */
 .tl-hint { flex: none; padding: 8px 14px; font-size: 11.5px;

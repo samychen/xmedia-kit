@@ -40,6 +40,9 @@ ROOT_ASSET_PREFIX = "/__xmedia_root__/"
 EXTERNAL_ASSET_PREFIX = "/__xmedia_media__/"
 
 
+SECONDS_RE = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+
+
 def parse_scenes(html):
     """契约页的场景清单：div 且同时带 data-start/data-duration——合成根
     （data-composition-id）与 Lottie 内部宿主（data-lottie-src）不是场景，
@@ -49,8 +52,8 @@ def parse_scenes(html):
         attrs = m.group(1)
         if "data-composition-id" in attrs or "data-lottie-src" in attrs:
             continue
-        start = re.search(r'data-start="([\d.]+)"', attrs)
-        dur = re.search(r'data-duration="([\d.]+)"', attrs)
+        start = re.search(rf'data-start="({SECONDS_RE})"', attrs)
+        dur = re.search(rf'data-duration="({SECONDS_RE})"', attrs)
         sid_m = re.search(r'id="([^"]+)"', attrs)
         cls_m = re.search(r'class="([^"]*)"', attrs)
         if not (start and dur and sid_m):
@@ -83,8 +86,8 @@ def parse_audio_tracks(html):
         if tag == "video" and 'data-has-audio="false"' in attrs:
             continue
         src = re.search(r'src="([^"]+)"', attrs)
-        start = re.search(r'data-start="([\d.]+)"', attrs)
-        dur = re.search(r'data-duration="([\d.]+)"', attrs)
+        start = re.search(rf'data-start="({SECONDS_RE})"', attrs)
+        dur = re.search(rf'data-duration="({SECONDS_RE})"', attrs)
         vol = re.search(r'data-volume="([\d.]+)"', attrs)
         if not (src and start):
             continue
@@ -97,7 +100,7 @@ def parse_audio_tracks(html):
                                     os.path.basename(s)) else "bgm")
         # 源内起点（片段切割）：音轨从素材的第 media_start 秒起播，
         # 与画面 data-media-start 同源，否则切过的工程声音会提前一段。
-        ms = re.search(r'data-media-start="([\d.]+)"', attrs)
+        ms = re.search(rf'data-media-start="({SECONDS_RE})"', attrs)
         tracks.append({"src": s, "start": float(start.group(1)),
                        "dur": float(dur.group(1)) if dur else 0.0,
                        "vol": float(vol.group(1)) if vol else 1.0,
@@ -108,7 +111,7 @@ def parse_audio_tracks(html):
 
 def parse_total(html, scenes):
     """总时长（秒）：合成根 data-duration 优先，回退场景窗最大 end。"""
-    m = re.search(r'data-composition-id[^>]*data-duration="([\d.]+)"',
+    m = re.search(rf'data-composition-id[^>]*data-duration="({SECONDS_RE})"',
                   html, re.S)
     if m:
         return float(m.group(1))
