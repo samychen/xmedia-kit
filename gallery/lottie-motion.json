@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "composition": {"id": "lottie-motion", "format": "16:9", "fps": 30},
+  "background": "#11131A",
+  "transitions": {"type": "fade", "duration": 0.4},
+  "sfx": {"enabled": false},
+  "scenes": [
+    {"type": "title", "kicker": "VECTOR MOTION", "text": "让画面动起来",
+     "subtitle": "Lottie 是可直接编排、预览与导出的新场景类型",
+     "bg": "#11131A", "duration": 2.5, "animation": "fade_in_up"},
+    {"type": "lottie", "src": "../assets/lottie/pulse.json",
+     "speed": 1, "loop": true, "bg": "#11131A",
+     "duration": 3.0, "animation": "none", "transition": "none"}
+  ]
+}

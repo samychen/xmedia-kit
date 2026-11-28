@@ -140,6 +140,14 @@ export function handleState(d) {
       seek = Math.min(0.6, Math.max(0.15, (first.dur || 1) * 0.45));
     }
     if (seek > 0.001) seekTo(seek);
+    if (pendingPlayback) {
+      var playback = pendingPlayback;
+      pendingPlayback = null;
+      if (typeof playback.loop === "boolean") pvCmd("loop", playback.loop);
+      if (typeof playback.rate === "number") pvCmd("rate", playback.rate);
+      if (typeof playback.muted === "boolean") pvCmd("setMuted", playback.muted);
+      if (playback.playing) pvCmd("play");
+    }
   }
 }
 /* 立即定位（暂停 / 跳转 / 时间轴重建）：写 transform + 全部文本。 */

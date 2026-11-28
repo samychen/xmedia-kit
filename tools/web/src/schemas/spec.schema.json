@@ -40,7 +40,7 @@
           "type": {
             "type": "string",
             "description": "内置类型见 x-supported；templates/<name>.json 自定义模板会动态扩展合法类型（未知类型 raise）。",
-            "x-supported": ["title", "text", "outro", "quote", "list", "stats", "comparison", "html"]
+            "x-supported": ["title", "text", "outro", "quote", "list", "stats", "comparison", "html", "lottie"]
           },
           "text": { "type": "string" },
           "subtitle": { "type": "string" },
@@ -78,6 +78,26 @@
             "type": "number",
             "minimum": 0,
             "description": "从源视频的该秒开始取帧；切割接缝按此累加（splitSceneData 同款语义）。"
+          },
+          "src": { "type": "string", "description": "Lottie 本地 JSON 路径。" },
+          "speed": { "type": "number", "minimum": 0.1, "maximum": 4, "default": 1 },
+          "loop": { "type": "boolean", "default": true },
+          "x": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "Lottie 宿主中心的归一化水平位置。" },
+          "y": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "Lottie 宿主中心的归一化垂直位置。" },
+          "offset_x": { "type": "number", "default": 0, "description": "非 Lottie 场景可见内容组的水平像素偏移；HTML 场景仅作为内容元素默认值。" },
+          "offset_y": { "type": "number", "default": 0, "description": "非 Lottie 场景可见内容组的垂直像素偏移；HTML 场景仅作为内容元素默认值。" },
+          "element_offsets": {
+            "type": "object",
+            "description": "HTML 内容元素的独立像素偏移，键为生成器标记的 data-mc-drag-id（html-场景序号-元素序号）。不移动场景背景。",
+            "propertyNames": { "minLength": 1, "maxLength": 120 },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "x": { "type": "number", "default": 0 },
+                "y": { "type": "number", "default": 0 }
+              },
+              "additionalProperties": true
+            }
           },
           "sfx": { "type": "string", "description": "SFX 三级选择的第一级：场景覆盖（assets/sfx/ 下的音效名）。" },
           "captions": { "type": "object", "description": "场景级字幕（场景相对秒）。" }

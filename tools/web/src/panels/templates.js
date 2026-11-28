@@ -10,7 +10,11 @@ import { refresh } from "./status.js";
 function makeTplThumb(t) {
   var box = document.createElement("div");
   box.className = "tpl-thumb";
-  if (!t.preview_html) return box;
+  if (!t.preview_html) {
+    box.classList.add("tpl-thumb-fallback");
+    box.textContent = t.name + "\n预览暂不可用";
+    return box;
+  }
   var ifr = document.createElement("iframe");
   ifr.className = "comp-mini-frame";
   ifr.setAttribute("tabindex", "-1");
@@ -73,7 +77,9 @@ export function tplRender() {
           .then(function (r) {
             ins.disabled = false;
             log(r.reply || "已插入", r.error ? "err" : "ok");
-            return refresh(true);   // state 同步：分镜/时间轴/场景列表更新
+            var focusIdx = !r.error && r.spec && r.spec.scenes
+                ? r.spec.scenes.length - 1 : -1;
+            return refresh(true, focusIdx);
           })
           .catch(function (e) {
             ins.disabled = false;

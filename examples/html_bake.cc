@@ -45,6 +45,7 @@
 #include "base/logging.h"
 #include "examples/html_bake_args.h"  // CLI 参数（拆自本文件）
 #include "examples/html_bake_video_layer.h"  // <video> 原生层（拆自本文件）
+#include "examples/html_bake_lottie_layer.h"
 #include "media/base/video_frame.h"
 #include "media/cef/cef_app.h"
 #include "media/cef/cef_layer_source.h"
@@ -414,13 +415,18 @@ int main(int argc, char** argv) {
   // examples/html_bake_video_layer.{h,cc}——那一层与 CEF 生命周期、VT
   // 时钟、元素拆纹理、编码封装不共享状态，拆出去是文件长度的实缝。
   std::vector<examples::VideoElementLayer> video_layers;
-  if (!synthetic && has_video_scene) {
-    // 相对 src 按契约页目录解析；页面用 file:// 打开时目录就在 URL 里。
+  std::vector<examples::LottieElementLayer> lottie_layers;
+  if (!synthetic) {
     const std::string page_dir_v =
         args.url.rfind("file://", 0) == 0
             ? args.url.substr(7, args.url.find_last_of('/') - 7)
             : std::string();
-    video_layers = examples::BuildVideoLayers(
+    if (has_video_scene) {
+      video_layers = examples::BuildVideoLayers(
+          scene.get(), layer.SnapshotElements().entries(), page_dir_v,
+          args.width, args.height);
+    }
+    lottie_layers = examples::BuildLottieLayers(
         scene.get(), layer.SnapshotElements().entries(), page_dir_v,
         args.width, args.height);
   }
@@ -560,6 +566,8 @@ int main(int argc, char** argv) {
     // 渲染态（不透明度 / 交集裁剪）与源内起点也在那一层里处理。
     examples::UpdateVideoLayers(scene.get(), &video_layers, elements, t_ms,
                                 args.width, args.height);
+    examples::UpdateLottieLayers(scene.get(), &lottie_layers, elements, t_ms,
+                                 args.width, args.height);
 #if defined(XMEDIA_HAS_LOTTIE) && XMEDIA_HAS_LOTTIE
     if (lottie_anim && lottie_layer != GlScene::kNoLayer) {
       auto lf = lottie_anim->RenderAtMs(t_ms);

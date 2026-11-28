@@ -308,6 +308,11 @@ if(XMEDIA_ENABLE_FFMPEG)
             "${CMAKE_SOURCE_DIR}/tests/unit/hf_studio_smoke.py")
     set_tests_properties(hf_studio_smoke PROPERTIES TIMEOUT 120)
 
+    add_test(NAME hf_lottie_scene_smoke
+        COMMAND ${XMEDIA_PYTHON3}
+            "${CMAKE_SOURCE_DIR}/tests/unit/hf_lottie_scene_smoke.py")
+    set_tests_properties(hf_lottie_scene_smoke PROPERTIES TIMEOUT 120)
+
     # ---- gallery：示例库每个 spec 走 compose + validate。纯 Python，不需要
     # 烘焙二进制，所以和 hf_tts/hf_ai 同处（不随 html_bake 一起消失）——
     # 示例库烂掉 = 生态门面烂掉，这条该在最普通的构建里就守着。

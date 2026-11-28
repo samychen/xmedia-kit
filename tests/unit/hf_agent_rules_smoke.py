@@ -118,8 +118,18 @@ def main():
           any(str(v).startswith("[") for k, v in last.items()
               if k not in ("type", "duration")),
           json.dumps(last, ensure_ascii=False)[:80])
+    r = run("加一个 lottie-pulse 模板场景", spec_dir=repo_templates)
+    spec = r.get("spec") or {}
+    last = (spec.get("scenes") or [{}])[-1]
+    check("7b. 内置 Lottie 模板追加（type + 本地 src + 播放参数）",
+          len(spec.get("scenes", [])) == 4 and
+          last.get("type") == "lottie" and
+          last.get("src") == "assets/lottie/pulse.json" and
+          last.get("speed") == 1 and last.get("loop") is True and
+          last.get("x") == 0.5 and last.get("y") == 0.5,
+          json.dumps(last, ensure_ascii=False)[:80])
     r = run("加一个 不存在的模板场景", spec_dir=repo_templates)
-    check("7b. 模板不存在 → help（不改 spec）",
+    check("7c. 模板不存在 → help（不改 spec）",
           r.get("spec") is None and r.get("mode") == "help" and
           "不存在" in str(r.get("reply", "")), str(r.get("reply", ""))[:40])
 

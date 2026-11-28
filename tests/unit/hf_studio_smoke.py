@@ -345,6 +345,13 @@ def main():
         assert st["spec_path"] == spec_path and st["errors"] == 0, st["findings"]
         assert st["width"] == 1080 and st["height"] == 1920, st
 
+        with urllib.request.urlopen(base + "/api/templates", timeout=30) as r:
+            templates = json.load(r)["templates"]
+        assert len(templates) >= 9, templates
+        assert all(t.get("preview_html") for t in templates), templates
+        lottie = next((t for t in templates if t["name"] == "lottie-pulse"), None)
+        assert lottie and "<svg" in lottie["preview_html"], lottie
+        assert lottie.get("preview_css"), lottie
 
         with urllib.request.urlopen(base + "/preview", timeout=30) as r:
             prev = r.read().decode("utf-8")

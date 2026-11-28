@@ -53,18 +53,32 @@ export function renderInspector() {
       : "";
   $("insp-fields").innerHTML = fromRow + fields.map(function (f) {
     var v = sc[f[1]];
+    if ((f[1] === "x" || f[1] === "y") && v == null) v = 0.5;
+    if ((f[1] === "offset_x" || f[1] === "offset_y") && v == null) v = 0;
     var val = (f[1] === "content")
         ? (v || []).map(function (x) { return x.text || ""; }).join("\n")
         : (typeof v === "string" ? v
            : Array.isArray(v) ? v.join("\n") : (v == null ? "" : String(v)));
     var dis = (f[1] === "text" && locked) ? " disabled" : "";
     var label = '<div class="field"><span>' + escHtml(f[0]) + '</span>';
+    if (f[2] === "checkbox") {
+      return label + '<input id="insp-f-' + f[1] + '" type="checkbox"' +
+             (val ? " checked" : "") + '></div>';
+    }
+    if (f[2] === "number") {
+      var bounds = (f[1] === "x" || f[1] === "y")
+          ? ' min="0" max="1" step="0.01"' : ' step="any"';
+      return label + '<input id="insp-f-' + f[1] +
+             '" type="number"' + bounds + ' value="' + escHtml(val) + '"></div>';
+    }
     if (f[2] === "textarea") {
       return label + '<textarea id="insp-f-' + f[1] + '" rows="3"' +
              dis + '>' + escHtml(val) + '</textarea></div>';
     }
+    var extra = f[1] === "src"
+        ? ' list="insp-media-list" placeholder="assets/lottie/pulse.json"' : "";
     return label + '<input id="insp-f-' + f[1] + '" value="' +
-           escHtml(val) + '"' + dis + '></div>';
+           escHtml(val) + '"' + dis + extra + '></div>';
   }).join("") + (locked
       ? '<div class="field" style="font-size:10.5px;color:var(--dim)">'
         + '🔒 该场景已生成旁白音频，文字锁定以保持音画同步——改文案请在 '
@@ -109,6 +123,15 @@ export function applyInspector() {
     if (key === "content") {
       sc.content = raw.split("\n").filter(function (l) { return l.trim(); })
                       .map(function (l) { return { text: l.trim() }; });
+    } else if (curFields[i][2] === "checkbox") {
+      sc[key] = !!el.checked;
+    } else if (curFields[i][2] === "number") {
+      var num = Number(raw);
+      if (key === "x" || key === "y") {
+        sc[key] = isFinite(num) && raw.trim() ? Math.max(0, Math.min(1, num)) : 0.5;
+      } else {
+        sc[key] = isFinite(num) ? num : 0;
+      }
     } else if (key === "items" || key === "left_items" ||
                key === "right_items" || curFields[i][2] === "textarea") {
       sc[key] = raw.split("\n").filter(function (l) { return l.trim(); })

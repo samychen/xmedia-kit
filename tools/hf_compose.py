@@ -33,9 +33,12 @@ import re
 import sys
 import argparse
 import hashlib
+import math
+from html.parser import HTMLParser
 
 _spec_dir = '.'
 _gsap_src = ''
+_lottie_src = ''
 
 # 入场动画预设 → GSAP fromTo 片段（duration 秒由调用方传入）。
 ANIMATIONS = {
@@ -55,7 +58,7 @@ ANIMATIONS = {
 DEFAULT_ANIMATION = "fade_in"
 SUPPORTED_SCHEMA = "1.0"  # spec schema_version；不匹配 → 拒绝并提示
 SUPPORTED_TYPES = ("title", "text", "outro",
-                   "quote", "list", "stats", "comparison", "html")
+                   "quote", "list", "stats", "comparison", "html", "lottie")
 
 # 自定义模板协议（对齐参考项目 slots 模式）：templates 目录（spec 目录
 # 优先、内置 templates/ 兜底）下的 <name>.json = {name, description,
@@ -90,6 +93,156 @@ def load_custom_templates(spec_dir):
                 print(f"hf_compose: 模板 {fn} 解析失败跳过：{e}",
                       file=sys.stderr)
     return registry
+
+
+class _DragRootMarker(HTMLParser):
+    def __init__(self, selectors, offsets=None, key_prefix="", offset_map=None,
+                 exclude_classes=()):
+        super().__init__(convert_charrefs=False)
+        self.selectors = selectors
+        self.offsets = offsets or {"offset_x": 0, "offset_y": 0}
+        self.key_prefix = key_prefix
+        self.offset_map = offset_map or {}
+        self.exclude_classes = set(exclude_classes)
+        self.matches = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        classes = set((values.get("class") or "").split())
+        matched = (not classes.intersection(self.exclude_classes) and
+                   any(self._matches(tag, values, classes, sel)
+                       for sel in self.selectors))
+        if matched:
+            self.matches += 1
+            key = (f"{self.key_prefix}-{self.matches}"
+                   if self.key_prefix else "")
+            offset = self.offset_map.get(key, self.offsets)
+            attrs = [(k, v) for k, v in attrs
+                     if k not in ("data-mc-drag-root", "data-mc-drag-id",
+                                  "data-mc-offset-x", "data-mc-offset-y")]
+            attrs.append(("data-mc-drag-root", "true"))
+            if key:
+                attrs.append(("data-mc-drag-id", key))
+            attrs.extend([
+                ("data-mc-offset-x", f'{offset["offset_x"]:g}'),
+                ("data-mc-offset-y", f'{offset["offset_y"]:g}'),
+            ])
+            style = re.sub(r"--mc-drag-[xy]\s*:[^;]*;?", "",
+                           values.get("style") or "").strip()
+            style = (style + ";" if style else "") + (
+                f'--mc-drag-x:{offset["offset_x"]:g}px;'
+                f'--mc-drag-y:{offset["offset_y"]:g}px')
+            attrs = [(k, v) for k, v in attrs if k != "style"]
+            attrs.append(("style", style))
+        self.parts.append(self.get_starttag_text() if not matched else
+                          self._starttag(tag, attrs))
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        self.parts.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def handle_entityref(self, name):
+        self.parts.append(f"&{name};")
+
+    def handle_charref(self, name):
+        self.parts.append(f"&#{name};")
+
+    def handle_comment(self, data):
+        self.parts.append(f"<!--{data}-->")
+
+    def handle_decl(self, decl):
+        self.parts.append(f"<!{decl}>")
+
+    def handle_pi(self, data):
+        self.parts.append(f"<?{data}>")
+
+    @staticmethod
+    def _starttag(tag, attrs):
+        rendered = "".join(f' {k}="{esc(str(v)) if v is not None else ""}"'
+                           for k, v in attrs)
+        return f"<{tag}{rendered}>"
+
+    @staticmethod
+    def _matches(tag, attrs, classes, selector):
+        selector = selector.strip()
+        if not selector or any(c in selector for c in " >+~[]:"):
+            return False
+        ident = re.search(r"#([\w-]+)", selector)
+        if ident and attrs.get("id") != ident.group(1):
+            return False
+        for name in re.findall(r"\.([\w-]+)", selector):
+            if name not in classes:
+                return False
+        leading = re.match(r"^[a-zA-Z][\w-]*", selector)
+        return not leading or leading.group(0).lower() == tag
+
+
+def _mark_drag_roots(html, selector, offsets=None, key_prefix="", offset_map=None,
+                     exclude_classes=()):
+    selectors = [s.strip() for s in str(selector or "").split(",") if s.strip()]
+    if not selectors:
+        return html, 0
+    parser = _DragRootMarker(selectors, offsets, key_prefix, offset_map,
+                             exclude_classes)
+    try:
+        parser.feed(html)
+        parser.close()
+    except Exception:
+        return html, 0
+    return "".join(parser.parts) if parser.matches else html, parser.matches
+
+
+def _drag_offsets(scene, idx):
+    offsets = {}
+    for key in ("offset_x", "offset_y"):
+        value = scene.get(key, 0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"scene[{idx}].{key} 必须是有限数字")
+        offsets[key] = float(value)
+    return offsets
+
+
+def _element_offsets(scene, idx):
+    raw = scene.get("element_offsets", {})
+    if not isinstance(raw, dict):
+        raise ValueError(f"scene[{idx}].element_offsets 必须是对象")
+    out = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not key or len(key) > 120:
+            raise ValueError(f"scene[{idx}].element_offsets 键非法")
+        if not isinstance(value, dict):
+            raise ValueError(f"scene[{idx}].element_offsets.{key} 必须是对象")
+        offset = {}
+        for axis in ("x", "y"):
+            number = value.get(axis, 0)
+            if (isinstance(number, bool) or
+                    not isinstance(number, (int, float)) or
+                    not math.isfinite(number)):
+                raise ValueError(
+                    f"scene[{idx}].element_offsets.{key}.{axis} 必须是有限数字")
+            offset["offset_" + axis] = float(number)
+        out[key] = offset
+    return out
+
+
+def _mark_html_drag_roots(inner, offsets, idx, offset_map):
+    excluded = {"scene-html-root", "scene", "wrap", "background", "bg",
+                "glow", "grid", "bg-grid", "grid-lines", "grid-bg"}
+    marked, count = _mark_drag_roots(
+        inner, ".anim,.anim-pop,.anim-left,.anim-right,.anim-bar,.anim-draw",
+        offsets, f"html-{idx}", offset_map, excluded)
+    if count:
+        return marked, count
+    return _mark_drag_roots(
+        inner, ".content,.stage,.head,.cards,.pipeline,.stats,.header,"
+               ".footer,.foot,.caption,.terminal",
+        offsets, f"html-{idx}", offset_map, excluded)
 
 
 def render_custom_template(defn, scene, idx):
@@ -457,16 +610,21 @@ def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
     """单场景 → clip div HTML 片段。自定义模板类型（registry 命中）
     走 {{slot}} 渲染路径，其 css 经 css_out 回传进 style 块。"""
     typ = scene.get("type", "text")
+    offsets = _drag_offsets(scene, idx) if typ != "lottie" else {"offset_x": 0, "offset_y": 0}
+    element_offsets = _element_offsets(scene, idx) if typ == "html" else {}
     if registry and typ in registry:
         dur = _fit_scene_duration(scene, 3.0)
         inner, css = render_custom_template(registry[typ], scene, idx)
+        inner, drag_count = _mark_drag_roots(
+            inner, registry[typ].get("drag_selector"), offsets)
+        drag_attrs = (f' data-mc-draggable="true"' if drag_count else "")
         if css and css_out is not None:
             css_out.append(css)
         caption_html = render_caption_html(
             caption, _norm_caption_segments(caption_segments, dur), idx)
         html = f'''  <div id="scene-{idx}" class="clip scene scene-custom"
        data-start="{start_sec}" data-duration="{dur}" data-track-index="{idx}"
-       data-bg="transparent">
+       data-bg="transparent"{drag_attrs}>
 {inner}{caption_html}  </div>
 '''
         return html, dur
@@ -544,6 +702,42 @@ def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
         for c in right_items:
             inner += f'<li>{esc(c)}</li>'
         inner += '</ul></div></div></div>'
+    elif typ == "lottie":
+        lsrc = scene.get("src")
+        if not isinstance(lsrc, str) or not lsrc.strip():
+            raise ValueError(
+                f"scene[{idx}] lottie.src 必须是非空本地路径")
+        lsrc = lsrc.strip()
+        ldata = _load_lottie_data(lsrc, idx)
+        try:
+            speed = float(scene.get("speed", 1.0))
+        except (TypeError, ValueError):
+            raise ValueError(f"scene[{idx}] lottie.speed 必须是数字")
+        if not 0.1 <= speed <= 4:
+            raise ValueError(f"scene[{idx}] lottie.speed 超出 0.1~4")
+        loop = scene.get("loop", True)
+        if isinstance(loop, str):
+            loop = loop.lower() not in ("false", "0", "no", "off", "")
+        loop = bool(loop)
+        position = {}
+        for key in ("x", "y"):
+            value = scene.get(key, 0.5)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"scene[{idx}] lottie.{key} 必须是数字")
+            if not 0 <= value <= 1:
+                raise ValueError(f"scene[{idx}] lottie.{key} 超出 0~1")
+            position[key] = float(value)
+        inner = (
+            f'<div class="scene-lottie-host" data-mc-id="lottie-{idx}"'
+            f' data-lottie-src="{esc(lsrc)}" data-start="{start_sec}"'
+            f' data-duration="{dur}" data-playback-rate="{speed}"'
+            f' data-lottie-loop="{"true" if loop else "false"}"'
+            f' data-lottie-x="{position["x"]:g}"'
+            f' data-lottie-y="{position["y"]:g}"'
+            f' style="--lottie-x:{position["x"] * 100:g}%;'
+            f'--lottie-y:{position["y"] * 100:g}%">'
+            f'<script type="application/json" id="lottie-data-{idx}">'
+            f'{ldata}</script></div>')
     else:  # html 或 outro
         if typ == "html":
             raw_html = _sanitize_scene_html(scene.get("html") or "")
@@ -559,6 +753,22 @@ def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
         else:  # outro：反转强调拍——ink 实块擦入后文字反白（GSAP 编排）
             inner = (f'<i class="invert-block"></i>'
                      f'<h1 class="scene-title scene-inv">{text}</h1>')
+
+    drag_attrs = ""
+    if typ != "lottie":
+        if typ == "html":
+            inner, drag_count = _mark_html_drag_roots(
+                inner, offsets, idx, element_offsets)
+        else:
+            drag_selector = {
+                "title": ".scene-stack", "text": ".scene-stack",
+                "quote": ".scene-stack", "list": ".scene-stack",
+                "stats": ".scene-stack", "comparison": ".scene-stack",
+                "outro": ".scene-inv",
+            }.get(typ, "")
+            inner, drag_count = _mark_drag_roots(inner, drag_selector, offsets)
+        if drag_count:
+            drag_attrs = ' data-mc-draggable="true"'
 
     # 视频背景元素（场景级 video 字段）：铺满场景层，文本浮在其上；
     # data-start/duration 供烘焙侧逐帧对位（video.currentTime 同步）与
@@ -603,9 +813,11 @@ def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
         image_tag = (f'  <img class="scene-image scene-image-{imode}"'
                      f' src="{isrc}" alt="">\n')
 
-    html = f'''  <div id="{scene_id}" class="clip scene scene-{typ}"
+    scene_style = (f' style="--lottie-bg:{bg}"' if typ == "lottie" else
+                   f' style="--mc-drag-x:{offsets["offset_x"]:g}px;--mc-drag-y:{offsets["offset_y"]:g}px"')
+    html = f'''  <div id="{scene_id}" class="clip scene scene-{typ}"{scene_style}
        data-start="{start_sec}" data-duration="{dur}" data-track-index="{idx}"
-       data-bg="{bg}">
+       data-bg="{bg}"{drag_attrs}>
 {image_tag}{video_tag}{inner}
 {caption_html}  </div>
 '''
@@ -854,6 +1066,34 @@ def _load_gsap():
     return src
 
 
+def _load_lottie_player():
+    """内联 lottie-web 轻量播放器，保证契约页离线可预览。"""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "assets", "hyperframes", "lottie_light.min.js")
+    if not os.path.isfile(path):
+        raise ValueError("缺少 Lottie 播放器 assets/hyperframes/lottie_light.min.js")
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read().replace("</script", "<\\/script")
+
+
+def _load_lottie_data(src, idx):
+    """读取本地 Lottie JSON 并内嵌，避开 file:// 预览的 fetch 限制。"""
+    if src.lower().startswith(("http://", "https://", "javascript:", "data:")):
+        raise ValueError(f"scene[{idx}] lottie.src 只允许本地文件路径")
+    full = src[7:] if src.startswith("file://") else src
+    if not os.path.isabs(full):
+        full = os.path.join(_spec_dir, full)
+    try:
+        with open(full, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        raise ValueError(f"scene[{idx}] lottie.src 无法读取：{src}（{e}）")
+    if not isinstance(data, dict) or not isinstance(data.get("layers"), list):
+        raise ValueError(f"scene[{idx}] lottie.src 不是有效 Lottie JSON：{src}")
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace(
+        "</", "<\\/")
+
+
 def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     ver = str(spec.get("schema_version", SUPPORTED_SCHEMA))
     if ver != SUPPORTED_SCHEMA:
@@ -866,7 +1106,7 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     # 直接调用 compose()（测试、Studio 之外的嵌入方）时 CLI 的 main 没跑过，
     # _gsap_src 还是空串——页面里就只剩 `const tl = gsap.timeline()`，一执行
     # 就抛 ReferenceError，所有入场/转场静默消失。首次使用时补加载。
-    global _gsap_src
+    global _gsap_src, _lottie_src
     if not _gsap_src:
         _gsap_src = _load_gsap()
     comp = spec.get("composition", {})
@@ -880,6 +1120,10 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     fps = int(comp.get("fps", 30))
     bg = esc(spec.get("background", "#000000"))
     scenes = spec.get("scenes") or []
+    has_lottie = any(isinstance(sc, dict) and sc.get("type") == "lottie"
+                     for sc in scenes)
+    if has_lottie and not _lottie_src:
+        _lottie_src = _load_lottie_player()
 
     # 场景计划（含转场重叠）：全局 transitions 段为默认，场景级
     # transition 字段覆盖；重叠窗内下一场景提前进入、上一场景按类型
@@ -959,6 +1203,51 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     # GSAP 时间线（含分段字幕的点亮/熄灭 tween）
     timeline_js = gen_timeline_js(scenes, starts, durs, trans, trans_durs,
                                   cap_by_scene, registry=registry)
+    lottie_hook = ""
+    lottie_script = ""
+    if has_lottie:
+        lottie_hook = (
+            f'    tl.to({{}}, {{duration: {total_duration}}}, 0);\n'
+            '    tl.eventCallback("onUpdate", function () {\n'
+            '      if (window.__mcLottieSeek) window.__mcLottieSeek(tl.time());\n'
+            '    });')
+        lottie_script = f'''<script>{_lottie_src}</script>
+<script>
+(function () {{
+  if (window.cefQuery) {{ window.__mcLottieSeek = function () {{}}; return; }}
+  var nodes = Array.prototype.slice.call(
+    document.querySelectorAll("[data-lottie-src]"));
+  var items = [], current = 0;
+  function apply(item) {{
+    var node = item.node, anim = item.anim;
+    var start = parseFloat(node.getAttribute("data-start") || "0");
+    var speed = parseFloat(node.getAttribute("data-playback-rate") || "1");
+    var loop = node.getAttribute("data-lottie-loop") !== "false";
+    var local = Math.max(0, current - start);
+    var frame = local * anim.frameRate * (speed > 0 ? speed : 1);
+    var total = anim.totalFrames || 0;
+    if (loop && total > 0) frame = ((frame % total) + total) % total;
+    else frame = Math.min(Math.max(0, frame), Math.max(0, total - 1));
+    anim.goToAndStop(frame, true);
+  }}
+  window.__mcLottieSeek = function (sec) {{
+    current = Math.max(0, Number(sec) || 0);
+    for (var i = 0; i < items.length; i++) apply(items[i]);
+  }};
+  nodes.forEach(function (node) {{
+    var dataNode = node.querySelector('script[type="application/json"]');
+    if (!dataNode || !window.lottie) return;
+    try {{
+      var data = JSON.parse(dataNode.textContent);
+      var anim = lottie.loadAnimation({{container: node, renderer: "svg",
+        loop: false, autoplay: false, animationData: data}});
+      items.push({{node: node, anim: anim}});
+    }} catch (e) {{ console.warn("lottie load failed", e); }}
+  }});
+  window.__mcLottieSeek(current);
+}})();
+</script>
+'''
 
     # 手绘标注层（Draw 画笔 → 成片）：spec.annotations = [{points:
     # [[x,y]…]（0-1 归一化）, color, width}]——契约页 SVG 叠加
@@ -1078,7 +1367,7 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     for idx, scene in enumerate(scenes):
         s_bg = esc(scene.get("bg", spec_bg_default))
         color = esc(scene.get("text_color", spec_ink_default))
-        bg_style = "transparent" if scene.get("video") else s_bg
+        bg_style = "transparent" if scene.get("video") or scene.get("type") == "lottie" else s_bg
         scene_styles.append(
             f'  #scene-{idx} {{ background: {bg_style}; color: {color}; }}')
 
@@ -1114,7 +1403,7 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     font-family: var(--font-display);
   }}
   .scene {{
-    position: absolute; inset: 0;
+    position: absolute; inset: 0; isolation: isolate;
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
   }}
@@ -1122,6 +1411,15 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     position: absolute; inset: 0; width: 100%; height: 100%;
     object-fit: cover; visibility: hidden;
   }}
+  .scene-lottie-host {{
+    position: absolute;
+    left: var(--lottie-x, 50%); top: var(--lottie-y, 50%);
+    width: 84%; height: 84%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+  }}
+  .scene-lottie-host svg {{ width: 100%; height: 100%; }}
+  html.mc-studio .scene-lottie {{ background: var(--lottie-bg, transparent); }}
   .scene-image {{
     position: absolute; inset: 0; width: 100%; height: 100%;
     object-fit: cover; z-index: 0;
@@ -1131,8 +1429,11 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     right: 4%; bottom: 5%; max-width: 18%; max-height: 12%;
     opacity: .92;
   }}
-  .scene > :not(.scene-video):not(.scene-image) {{
+  .scene > :not(.scene-video):not(.scene-image):not(.scene-lottie-host) {{
     position: relative; z-index: 1;
+  }}
+  [data-mc-drag-root="true"] {{
+    translate: var(--mc-drag-x, 0px) var(--mc-drag-y, 0px) !important;
   }}
   .scene > .scene-caption {{
     position: absolute; left: 50%; transform: translateX(-50%);
@@ -1217,13 +1518,14 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
        data-height="{height}" data-time-unit="s" data-fps="{fps}">
 {chr(10).join(scene_html_parts)}
   </div>
-{ann_svg}{audio_tag}{''.join(narr_audio)}{''.join(sfx_audio)}  <script>{_gsap_src}</script>
+{ann_svg}{audio_tag}{''.join(narr_audio)}{''.join(sfx_audio)}{lottie_script}  <script>{_gsap_src}</script>
   <script>
     window.__timelines = window.__timelines || {{}};
     if (window.SplitText) {{ gsap.registerPlugin(SplitText); }}
     if (window.ScrambleTextPlugin) {{ gsap.registerPlugin(ScrambleTextPlugin); }}
     const tl = gsap.timeline({{ paused: true }});
 {timeline_js}
+{lottie_hook}
     window.__timelines["{comp_id}"] = tl;
     tl.seek(0);
   </script>
@@ -1253,7 +1555,7 @@ def main():
         print(f"hf_compose: spec 不是合法 JSON：{e}", file=sys.stderr)
         sys.exit(1)
 
-    global _spec_dir, _gsap_src
+    global _spec_dir, _gsap_src, _lottie_src
     _spec_dir = os.path.dirname(os.path.abspath(args.spec)) or "."
     _gsap_src = _load_gsap()
     # 来源锚点：canonical JSON（键排序、非 ASCII 原文）的 sha256——

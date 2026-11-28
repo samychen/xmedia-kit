@@ -56,6 +56,8 @@ struct HtmlElementRect {
   double playback_rate = 1.0;     // data-playback-rate
   bool has_lottie_src = false;
   std::string lottie_src;         // data-lottie-src
+  bool has_lottie_loop = false;
+  bool lottie_loop = true;         // data-lottie-loop
   bool has_composition_id = false;
   std::string composition_id;     // data-composition-id（合成根）
   bool has_src = false;
@@ -141,6 +143,8 @@ struct HtmlElementMetaEntry {
   double playback_rate = 1.0;
   bool has_lottie_src = false;
   std::string lottie_src;
+  bool has_lottie_loop = false;
+  bool lottie_loop = true;
   bool has_composition_id = false;
   std::string composition_id;
   // 音频/媒体链路（同 HtmlElementRect，粘滞语义）。

@@ -315,7 +315,11 @@ std::string MakeRectsScript() {
         var pr = num(el.getAttribute('data-playback-rate'));
         if (pr !== null) { o.playback_rate = pr; }
         var lsrc = el.getAttribute('data-lottie-src');
-        if (lsrc) { o.lottie_src = lsrc; }
+        if (lsrc) {
+          o.lottie_src = lsrc;
+          var lloop = el.getAttribute('data-lottie-loop');
+          o.lottie_loop = !(lloop === 'false' || lloop === '0');
+        }
         var csrc = el.getAttribute('data-composition-src');
         if (csrc) { o.composition_src = csrc; }
         var cvars = el.getAttribute('data-composition-variables');
@@ -327,7 +331,7 @@ std::string MakeRectsScript() {
         // 音频/媒体链路（data-attributes.md Media 段）。
         var src = el.getAttribute('src') || el.getAttribute('data-src');
         if (src) { o.src = src; }
-        if (tag === 'audio' || tag === 'video') {
+        if (tag === 'audio' || tag === 'video' || lsrc) {
           o.is_media = true;
           // 渲染态只对媒体元素采样：它是唯一由原生层（而非页面光栅）
           // 出像素的消费者，其余元素的透明度已经烘进光栅里了。

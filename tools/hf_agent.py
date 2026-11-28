@@ -15,6 +15,7 @@
 import argparse
 import copy
 import json
+import math
 import os
 import re
 import sys
@@ -46,6 +47,8 @@ spec 规则：
   - `list`: `kicker`, `text`, `items`（字符串数组）
   - `comparison`: `kicker`, `text`, `left`, `right`, `left_items`（数组）, `right_items`（数组）
   - `quote`: `kicker`, `quote`, `author`; `outro`: `text`
+  - `lottie`: `src`（available_media 中的本地 Lottie JSON）, `speed`（0.1~4，默认 1）, `loop`（布尔，默认 true）, `x`/`y`（宿主中心归一化位置，0~1，默认 0.5）；适合图标动效、加载动画、数据可视化点缀
+  - 非 Lottie 场景可用 `offset_x`/`offset_y`（有限数字，单位 px，默认 0）微调可见内容组位置；HTML 场景的这两个字段只作为各内容元素的默认偏移，真正独立的元素位置写进 `element_offsets: {"html-场景序号-元素序号": {"x": 像素, "y": 像素}}`。不要用它们移动背景、视频或字幕，也不要改变其他场景字段。
 遵循当前品牌规则与叙事约束；不要编造不存在的本地素材路径（只能使用 `available_media` 里列出的路径）。"""
 
 
@@ -99,6 +102,39 @@ def validate_spec(spec, spec_dir=""):
             if isinstance(val, str) and val.lower().startswith(
                     ("javascript:", "data:", "http://", "https://")):
                 raise AgentRejected(f"scenes[{i}].{key} 不允许远程/脚本 URL")
+        for key in ("offset_x", "offset_y"):
+            if key in sc and (isinstance(sc[key], bool) or
+                              not isinstance(sc[key], (int, float)) or
+                              not math.isfinite(sc[key])):
+                raise AgentRejected(f"scenes[{i}].{key} 必须是有限数字")
+        if typ == "html" and "element_offsets" in sc:
+            import hf_compose
+            try:
+                hf_compose._element_offsets(sc, i)
+            except ValueError as e:
+                raise AgentRejected(str(e)) from e
+        if typ == "lottie":
+            src = sc.get("src")
+            if not isinstance(src, str) or not src.strip():
+                raise AgentRejected(f"scenes[{i}].src 必须是非空本地 Lottie 路径")
+            if src.lower().startswith(("javascript:", "data:", "http://", "https://")):
+                raise AgentRejected(f"scenes[{i}].src 不允许远程/脚本 URL")
+            try:
+                speed = float(sc.get("speed", 1))
+            except (TypeError, ValueError):
+                raise AgentRejected(f"scenes[{i}].speed 必须是数字")
+            if not 0.1 <= speed <= 4:
+                raise AgentRejected(f"scenes[{i}].speed 超出 0.1~4")
+            if "loop" in sc and not isinstance(sc["loop"], bool):
+                raise AgentRejected(f"scenes[{i}].loop 必须是布尔值")
+            for key in ("x", "y"):
+                if key not in sc:
+                    continue
+                value = sc[key]
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise AgentRejected(f"scenes[{i}].{key} 必须是数字")
+                if not 0 <= value <= 1:
+                    raise AgentRejected(f"scenes[{i}].{key} 超出 0~1")
     audio = spec.get("audio") or {}
     if audio and not isinstance(audio, dict):
         raise AgentRejected("audio 必须是对象")
@@ -128,7 +164,18 @@ def _list_media_files(spec_dir):
             dirs[:] = []
             continue
         for fn in sorted(files):
-            if os.path.splitext(fn)[1].lower() in exts:
+            ext = os.path.splitext(fn)[1].lower()
+            is_lottie = False
+            if ext == ".json":
+                try:
+                    with open(os.path.join(cur, fn), "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    is_lottie = (isinstance(data, dict) and
+                                 isinstance(data.get("layers"), list) and
+                                 "fr" in data)
+                except (OSError, json.JSONDecodeError):
+                    pass
+            if ext in exts or is_lottie:
                 out.append(os.path.relpath(os.path.join(cur, fn), spec_dir))
                 if len(out) >= 40:
                     return out
@@ -1017,6 +1064,14 @@ def handle(message, spec, spec_dir="", context=None, history=None,
         import hf_compose
         registry = hf_compose.load_custom_templates(spec_dir)
         tname = m.group(1)
+        if tname == "lottie-pulse":
+            base.setdefault("scenes", []).append({
+                "type": "lottie", "src": "assets/lottie/pulse.json",
+                "speed": 1, "loop": True, "x": 0.5, "y": 0.5, "duration": 3,
+                "bg": "#11131a", "animation": "fade_in",
+                "transition": "none",
+            })
+            return out("已追加「lottie-pulse」Lottie 模板场景", base)
         if tname not in registry:
             names = "、".join(sorted(registry))
             return out(f"模板「{tname}」不存在。可用模板：{names or '（无）'}",

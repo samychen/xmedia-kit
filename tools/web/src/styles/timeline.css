@@ -1,6 +1,10 @@
   /* ---------- 底部时间轴（NLE 风格） ---------- */
   .dock { height: 296px; flex: none; display: flex; flex-direction: column;
-          background: #101018; border-top: 1px solid var(--line); }
+          background: #101018; border-top: 1px solid var(--line);
+          transition: height .18s ease; }
+  .dock.collapsed { height: 34px; }
+  .dock.collapsed .tl-toolbar, .dock.collapsed #timeline,
+  .dock.collapsed #log { display: none; }
   .tl-toolbar { height: 30px; flex: none; display: flex; align-items: center;
                 gap: 7px; padding: 0 10px; background: #14141e;
                 border-top: 1px solid var(--line);
