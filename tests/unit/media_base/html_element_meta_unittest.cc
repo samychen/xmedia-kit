@@ -69,6 +69,18 @@ TEST(HtmlRectsPayloadTest, ParsesLottiePlaybackState) {
   EXPECT_DOUBLE_EQ(snap.elements[0].playback_rate, 1.5);
 }
 
+TEST(HtmlRectsPayloadTest, RejectsMalformedOptionalBooleans) {
+  for (const char* field :
+       {"visible", "is_media", "has_audio", "lottie_loop"}) {
+    HtmlRectsSnapshot snap;
+    const std::string payload =
+        std::string("{\"elements\":[{\"id\":\"a\",\"x\":0,\"y\":0,\"w\":1,"
+                    "\"h\":1,\"") +
+        field + "\":tru}]}";
+    EXPECT_FALSE(ParseHtmlRectsPayload(payload, &snap));
+  }
+}
+
 TEST(HtmlRectsPayloadTest, EmptySnapshotAndMissingElementsAreLegal) {
   HtmlRectsSnapshot snap;
   EXPECT_TRUE(ParseHtmlRectsPayload("{}", &snap));

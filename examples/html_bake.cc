@@ -371,17 +371,17 @@ int main(int argc, char** argv) {
   composer_config.default_z = 0;
   GlElementComposer composer(composer_config);
 
-  // 页面音频清单（块循环前规划一次）：src 解析 + 文件存在性探测——任一
-  // 媒体元素文件可读才挂音频轨。文件全缺失时零混音，先建流会得到零包
-  // 轨道（封装器 "codec frame size" 告警，输出带一条空轨）。条目模板与
-  // 块无关，逐块只做 skip 偏移。
+  // 音频与视频/Lottie 层共用一次元素快照；逐块只调整音频 skip 偏移。
+  const auto elements =
+      synthetic ? HtmlElementMetaTable{} : layer.SnapshotElements();
+  const auto& entries = elements.entries();
+  const std::string page_dir =
+      args.url.rfind("file://", 0) == 0
+          ? args.url.substr(7, args.url.find_last_of('/') - 7)
+          : std::string();
+  // 文件全缺失时零混音，避免封装器产出带空轨的告警输出。
   std::vector<xmedia::media::transcode::AudioMixClip> audio_plan;
   if (!synthetic) {
-    const auto entries = layer.SnapshotElements().entries();
-    const std::string page_dir =
-        args.url.rfind("file://", 0) == 0
-            ? args.url.substr(7, args.url.find_last_of('/') - 7)
-            : std::string();
     for (const auto& e : entries) {
       if (!e.is_media || !e.has_src) {
         continue;
@@ -409,26 +409,16 @@ int main(int argc, char** argv) {
     }
   }
 
-  // 视频元素原生层：<video> 的像素由 FFmpeg 解码直供（CEF OSR 不合成
-  // video 到光栅——实测冻结），层垫在元素光栅之下（z=-1）、场景背景
-  // 透明让视频透出，文字浮于其上。建层与逐帧喂帧都在
-  // examples/html_bake_video_layer.{h,cc}——那一层与 CEF 生命周期、VT
-  // 时钟、元素拆纹理、编码封装不共享状态，拆出去是文件长度的实缝。
+  // <video> 像素由 FFmpeg 直供（CEF OSR 不合成 video），垫在元素光栅下；
+  // 独立层不共享 CEF/VT/合成/编码状态，背景透明让视频透出。
   std::vector<examples::VideoElementLayer> video_layers;
   std::vector<examples::LottieElementLayer> lottie_layers;
   if (!synthetic) {
-    const std::string page_dir_v =
-        args.url.rfind("file://", 0) == 0
-            ? args.url.substr(7, args.url.find_last_of('/') - 7)
-            : std::string();
-    if (has_video_scene) {
+    if (has_video_scene)
       video_layers = examples::BuildVideoLayers(
-          scene.get(), layer.SnapshotElements().entries(), page_dir_v,
-          args.width, args.height);
-    }
+          scene.get(), entries, page_dir, args.width, args.height);
     lottie_layers = examples::BuildLottieLayers(
-        scene.get(), layer.SnapshotElements().entries(), page_dir_v,
-        args.width, args.height);
+        scene.get(), entries, page_dir, args.width, args.height);
   }
 
   // 产物来源锚点（provenance）：MP4 容器 metadata 记录工具名 + HTML

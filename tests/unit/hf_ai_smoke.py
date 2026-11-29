@@ -24,6 +24,10 @@ sys.path.insert(0, TOOLS)
 # 进程入口剥掉（与 hf_studio._ff_env / hf_reference 同根因同解法）。
 os.environ.pop("LD_LIBRARY_PATH", None)
 
+# 规则引擎断言必须与托管运行时的 LLM 配置隔离。
+for key in ("XMEDIA_LLM_ENDPOINT", "XMEDIA_LLM_API_KEY", "XMEDIA_LLM_MODEL"):
+    os.environ.pop(key, None)
+
 
 def run(args, timeout=180):
     # 托管运行时会注入 LD_LIBRARY_PATH（自带库），与系统 ffmpeg 的插件

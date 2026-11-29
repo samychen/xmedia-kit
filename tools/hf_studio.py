@@ -1514,6 +1514,20 @@ class StudioServer:
             return hf_compose.FORMAT_PRESETS[fmt]
         return (int(comp.get("width", 1080)), int(comp.get("height", 1920)))
 
+    @staticmethod
+    def _playwright_bake_cmd(url, out, total, fps, w, h):
+        pw_bake = os.path.join(TOOLS_DIR, "hf_pw_bake.mjs")
+        node_bin = shutil.which("node")
+        if not (node_bin and os.path.isfile(pw_bake)):
+            raise RuntimeError(
+                "找不到 Playwright 导出脚本或 node（请安装 node 与 Playwright 浏览器）")
+        return [
+            node_bin, pw_bake,
+            "--url", url, "--out", out,
+            "--seconds", f"{total:.2f}", "--fps", str(fps),
+            "--width", str(w), "--height", str(h),
+        ]
+
     def _start_bake(self, opts=None):
         opts = opts or {}
         with self._lock:
@@ -1550,6 +1564,7 @@ class StudioServer:
             if total <= 0:
                 raise RuntimeError("视频总时长为 0s，请至少保留 1 个场景后再导出")
             import xmedia
+            bake_args = (url, out, total, fps, w, h)
             bake = xmedia.bake_bin()
             if bake:
                 cmd = [
@@ -1559,21 +1574,12 @@ class StudioServer:
                     "--width", str(w), "--height", str(h), "--clock", "seek", "--paint-wait", "1500",
                 ]
             else:
-                pw_bake = os.path.join(TOOLS_DIR, "hf_pw_bake.mjs")
-                node_bin = shutil.which("node")
-                if not (node_bin and os.path.isfile(pw_bake)):
-                    raise RuntimeError(
-                        "找不到 html_bake 或 Playwright 导出脚本（请构建 html_bake 或安装 node）")
-                cmd = [
-                    node_bin, pw_bake,
-                    "--url", url, "--out", out,
-                    "--seconds", f"{total:.2f}", "--fps", str(fps),
-                    "--width", str(w), "--height", str(h),
-                ]
+                cmd = self._playwright_bake_cmd(*bake_args)
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True)
             self.job = {"id": self.job_seq, "proc": proc, "out": out,
-                        "start": time.time(), "tail": ""}
+                        "start": time.time(), "tail": "", "bake_args": bake_args,
+                        "fallback": False, "output_read": False}
             self.job_seq += 1
             return self.job["id"]
 
@@ -2365,15 +2371,32 @@ class StudioServer:
                 raise RuntimeError("无此任务")
             proc = self.job["proc"]
             running = proc.poll() is None
-            if not running and self.job["tail"] == "":
-                out = proc.stdout.read()
+            if not running and not self.job["output_read"]:
+                output = proc.stdout.read().strip()
                 self.job["rc"] = proc.returncode
-                self.job["tail"] = out.strip()[-800:]
+                self.job["output_read"] = True
+                self.job["tail"] = (self.job["tail"] + "\n" + output).strip()[-800:]
+                if (self.job["rc"] != 0 and not self.job.get("cancelled")
+                        and not self.job["fallback"]):
+                    try:
+                        fallback_cmd = self._playwright_bake_cmd(*self.job["bake_args"])
+                        self.job["proc"] = subprocess.Popen(
+                            fallback_cmd, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+                    except (OSError, RuntimeError) as exc:
+                        self.job["tail"] = (
+                            self.job["tail"] + "\nPlaywright 回退失败：" + str(exc))[-800:]
+                    else:
+                        self.job["fallback"] = True
+                        self.job["rc"] = -1
+                        self.job["output_read"] = False
+                        running = True
                 m = re.search(r"html_bake: (\S+\.mp4)", self.job["tail"])
                 if m:
                     self.job["out"] = m.group(1)
             return {"running": running, "rc": self.job.get("rc", -1),
                     "cancelled": bool(self.job.get("cancelled")),
+                    "fallback": bool(self.job["fallback"]),
                     "out": self.job["out"],
                     "elapsed": time.time() - self.job["start"],
                     "tail": self.job["tail"]}
