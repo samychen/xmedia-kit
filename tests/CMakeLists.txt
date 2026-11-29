@@ -308,6 +308,11 @@ if(XMEDIA_ENABLE_FFMPEG)
             "${CMAKE_SOURCE_DIR}/tests/unit/hf_studio_smoke.py")
     set_tests_properties(hf_studio_smoke PROPERTIES TIMEOUT 120)
 
+    add_test(NAME hf_studio_bake_fallback_smoke
+        COMMAND ${XMEDIA_PYTHON3}
+            "${CMAKE_SOURCE_DIR}/tests/unit/hf_studio_bake_fallback_smoke.py")
+    set_tests_properties(hf_studio_bake_fallback_smoke PROPERTIES TIMEOUT 30)
+
     add_test(NAME hf_lottie_scene_smoke
         COMMAND ${XMEDIA_PYTHON3}
             "${CMAKE_SOURCE_DIR}/tests/unit/hf_lottie_scene_smoke.py")

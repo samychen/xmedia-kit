@@ -172,6 +172,20 @@ bool ReadIntField(JsonCursor& c, int64_t* out) {
   return true;
 }
 
+bool ReadBool(JsonCursor& c, bool* out) {
+  c.SkipWs();
+  const bool value = c.Peek('t');
+  const char* kw = value ? "true" : "false";
+  const size_t n = value ? 4 : 5;
+  if ((!value && !c.Peek('f')) ||
+      static_cast<size_t>(c.end - c.p) < n || std::memcmp(c.p, kw, n) != 0) {
+    return false;
+  }
+  c.p += n;
+  *out = value;
+  return true;
+}
+
 bool ReadRectElement(JsonCursor& c, int ordinal, HtmlElementRect* out) {
   if (!c.Eat('{')) {
     return false;
@@ -245,21 +259,10 @@ bool ReadRectElement(JsonCursor& c, int ordinal, HtmlElementRect* out) {
         return false;
       }
     } else if (key == "visible") {
-      c.SkipWs();
-      if (c.Peek('t') || c.Peek('f')) {
-        visible = !c.Peek('f');
-        const char* kw = visible ? "true" : "false";
-        visible = visible ? c.Eat('t') && c.Eat('r') && c.Eat('u') &&
-                                c.Eat('e')
-                          : c.Eat('f') && c.Eat('a') && c.Eat('l') &&
-                                c.Eat('s') && c.Eat('e');
-        if (!visible) {
-          return false;
-        }
-        visible_read = true;
-      } else {
+      if (!ReadBool(c, &visible)) {
         return false;
       }
+      visible_read = true;
     } else if (key == "x" || key == "y" || key == "w" || key == "h") {
       double v = 0;
       if (!c.ReadNumber(&v)) {
@@ -313,17 +316,8 @@ bool ReadRectElement(JsonCursor& c, int ordinal, HtmlElementRect* out) {
       has_src = true;
       src = std::move(sink);
     } else if (key == "is_media") {
-      c.SkipWs();
-      if (c.Peek('t') || c.Peek('f')) {
-        const bool v = !c.Peek('f');
-        const bool ok = v ? c.Eat('t') && c.Eat('r') && c.Eat('u') &&
-                                c.Eat('e')
-                          : c.Eat('f') && c.Eat('a') && c.Eat('l') &&
-                                c.Eat('s') && c.Eat('e');
-        if (!ok) {
-          return false;
-        }
-        is_media = v;
+      if ((c.Peek('t') || c.Peek('f')) && !ReadBool(c, &is_media)) {
+        return false;
       }
     } else if (key == "volume") {
       double num = 0;
@@ -367,33 +361,15 @@ bool ReadRectElement(JsonCursor& c, int ordinal, HtmlElementRect* out) {
       has_fade_out = true;
       fade_out = num;
     } else if (key == "has_audio") {
-      c.SkipWs();
-      if (c.Peek('t') || c.Peek('f')) {
-        const bool v = !c.Peek('f');
-        const bool ok = v ? c.Eat('t') && c.Eat('r') && c.Eat('u') &&
-                                c.Eat('e')
-                          : c.Eat('f') && c.Eat('a') && c.Eat('l') &&
-                                c.Eat('s') && c.Eat('e');
-        if (!ok) {
-          return false;
-        }
-        has_has_audio = true;
-        has_audio = v;
+      if (!ReadBool(c, &has_audio)) {
+        return false;
       }
+      has_has_audio = true;
     } else if (key == "lottie_loop") {
-      c.SkipWs();
-      if (c.Peek('t') || c.Peek('f')) {
-        const bool v = !c.Peek('f');
-        const bool ok = v ? c.Eat('t') && c.Eat('r') && c.Eat('u') &&
-                                c.Eat('e')
-                          : c.Eat('f') && c.Eat('a') && c.Eat('l') &&
-                                c.Eat('s') && c.Eat('e');
-        if (!ok) {
-          return false;
-        }
-        has_lottie_loop = true;
-        lottie_loop = v;
+      if (!ReadBool(c, &lottie_loop)) {
+        return false;
       }
+      has_lottie_loop = true;
     } else if (key == "lottie_src" || key == "composition_id" ||
                key == "composition_src" || key == "composition_variables" ||
                key == "variable_values") {

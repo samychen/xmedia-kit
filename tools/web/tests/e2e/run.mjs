@@ -9,7 +9,7 @@
  * 截图存 tests/baseline/e2e-*.png，供与 Phase 0 人工基线对照；像素级像素
  * 断言不做——构建层已由 scripts/build.mjs 的逐字节 parity 兜底。
  */
-import { chromium } from "playwright";
+import { launchChromium } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,9 +73,7 @@ async function homePhase(browser) {
   }
 }
 
-const browser = await chromium.launch(
-  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
-);
+const browser = await launchChromium();
 await homePhase(browser);
 
 try {
