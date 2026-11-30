@@ -176,7 +176,7 @@ export function drawInit() {
     if (clr) clr.style.display = "none";
     if (bounds) {
       askAttachDraw(bounds);
-      log("已将画布圈选区域附着到 Ask AI 上下文", "ok");
+      log("已将画布圈选区域附着到 AI 助手上下文", "ok");
     }
   };
   var clearBtn = $("pvtool-clear");

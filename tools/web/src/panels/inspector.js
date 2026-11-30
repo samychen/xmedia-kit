@@ -51,7 +51,16 @@ export function renderInspector() {
         (Number(sc.video_from) || 0).toFixed(2) +
         '"' + (locked ? " disabled" : "") + '></div>'
       : "";
-  $("insp-fields").innerHTML = fromRow + fields.map(function (f) {
+  var humanRow = "";
+  if (sc.digital_human) {
+    var human = sc.digital_human;
+    humanRow = '<div class="field dh-inspector"><span>AI 数字人</span>' +
+      '<div class="dh-inspector-meta">' + escHtml(human.provider || "未配置 Provider") + ' · ' +
+      escHtml(human.avatar_id || "") + ' · ' + escHtml(human.voice || "") + '</div>' +
+      '<div class="dh-inspector-script">' + escHtml(human.script || "") + '</div>' +
+      '<button type="button" id="insp-human-edit">修改配置并重新生成</button></div>';
+  }
+  $("insp-fields").innerHTML = humanRow + fromRow + fields.map(function (f) {
     var v = sc[f[1]];
     if ((f[1] === "x" || f[1] === "y") && v == null) v = 0.5;
     if ((f[1] === "offset_x" || f[1] === "offset_y") && v == null) v = 0;
@@ -82,9 +91,15 @@ export function renderInspector() {
   }).join("") + (locked
       ? '<div class="field" style="font-size:10.5px;color:var(--dim)">'
         + '🔒 该场景已生成旁白音频，文字锁定以保持音画同步——改文案请在 '
-        + 'Ask AI 里说「把第 ' + (selIdx + 1) + ' 个场景文字改成 …」（会同步'
+        + 'AI 助手里说「把第 ' + (selIdx + 1) + ' 个场景文字改成 …」（会同步'
         + '刷新旁白指引），或点顶栏「生成旁白」重做音频</div>'
       : "");
+  var humanEdit = $("insp-human-edit");
+  if (humanEdit) humanEdit.onclick = function () {
+    window.dispatchEvent(new CustomEvent("hf-digital-human", {
+      detail: { options: sc.digital_human }
+    }));
+  };
 }
 export function applyInspector() {
   if (selIdx < 0 || !state.spec.scenes[selIdx]) return;
@@ -144,7 +159,7 @@ export function applyInspector() {
     }
   }
   $("spec").value = JSON.stringify(state.spec, null, 2);
-  log("inspector → scene-" + selIdx + "，重组合成…");
+  log("属性检查器 → 场景 " + selIdx + "，重组合成…");
   recompose();
 }
 var inspType = $("insp-type");
@@ -246,7 +261,7 @@ $("insp-cmt-save").onclick = function () {
   this.disabled = true;
   api("/api/spec-save", { spec: state.spec }).then((r) => {
     this.disabled = false;
-    log(r.errors ? "评论已保存（校验 " + r.errors + " errors）" : "评论已保存",
+    log(r.errors ? "评论已保存（校验发现 " + r.errors + " 个错误）" : "评论已保存",
         r.errors ? "err" : "ok");
     renderTimeline();   // 💬 角标即时出现
   }).catch((e) => {

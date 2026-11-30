@@ -102,6 +102,22 @@ def validate_spec(spec, spec_dir=""):
             if isinstance(val, str) and val.lower().startswith(
                     ("javascript:", "data:", "http://", "https://")):
                 raise AgentRejected(f"scenes[{i}].{key} 不允许远程/脚本 URL")
+        human = sc.get("digital_human")
+        if human is not None:
+            if not isinstance(human, dict):
+                raise AgentRejected(f"scenes[{i}].digital_human 必须是对象")
+            if not sc.get("video"):
+                raise AgentRejected(f"scenes[{i}] 数字人场景缺少 video")
+            if not isinstance(human.get("script"), str) or not human["script"].strip():
+                raise AgentRejected(f"scenes[{i}].digital_human.script 不能为空")
+            if len(human["script"]) > 1200:
+                raise AgentRejected(f"scenes[{i}].digital_human.script 超过 1200 字")
+            if human.get("provider") not in ("mock", "livetalking"):
+                raise AgentRejected(f"scenes[{i}].digital_human.provider 无效")
+            for key in ("avatar_id", "livetalking_avatar", "voice", "model",
+                        "shape", "output"):
+                if key in human and not isinstance(human[key], str):
+                    raise AgentRejected(f"scenes[{i}].digital_human.{key} 必须是字符串")
         for key in ("offset_x", "offset_y"):
             if key in sc and (isinstance(sc[key], bool) or
                               not isinstance(sc[key], (int, float)) or
@@ -756,6 +772,26 @@ def handle(message, spec, spec_dir="", context=None, history=None,
             payload["action"] = action
             payload["args"] = args or {}
         return payload
+
+    if re.search(r"数字人|虚拟人|digital[ -]?human|avatar", msg, re.I):
+        script = ""
+        match = re.search(
+            r"(?:台词|脚本|说|读|朗读|script)\s*[:：]?\s*(.+)", msg, re.I | re.S)
+        if match:
+            script = match.group(1).strip().strip("\"'“”")
+        else:
+            colon = re.search(r"[:：]\s*(.+)$", msg, re.S)
+            script = colon.group(1).strip() if colon else re.sub(
+                r"^(?:请|帮我|给我|生成|制作|创建|添加|加入)?\s*"
+                r"(?:一个|一位|个)?\s*(?:AI\s*)?(?:数字人|虚拟人)\s*"
+                r"(?:视频|片段|镜头)?\s*", "", msg, flags=re.I).strip()
+        args = {"options": {"provider": "livetalking", "script": script,
+                            "avatar_id": "presenter-01", "voice": "zh-CN-XiaoxiaoNeural",
+                            "shape": "9:16", "model": "wav2lip"},
+                "auto_insert": True}
+        return out("正在生成数字人片段；完成后会进入时间轴，可继续加字幕、模板和转场。",
+                   action="digital_human", args=args,
+                   suggestions=["换一个数字人", "把台词改短一点", "给数字人加字幕"])
 
     # 0. Launch 向导引导（对齐 HF first-video 的四段式卡片）：CLI 落地，
     #    聊天内给模板让用户复制填写。

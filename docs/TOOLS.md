@@ -344,6 +344,7 @@ hf_studio.py（浏览器编排）
   ├─ 注入 studio_ui.html（每请求读盘，刷新即生效）
   ├─ 注入预览驱动（Python f-string，改后必须重启服务）
   ├─ /api/* ──→ hf_tts / hf_asr / hf_import / hf_agent / hf_compose / html_bake
+  ├─ /api/digital-human/* ──→ hf_digital_human ──→ Mock / LiveTalking
   └─ build_preview_mix ──→ ffmpeg（服务端预混音，消除播放中途的 play()）
 ```
 
@@ -355,7 +356,9 @@ hf_studio.py（浏览器编排）
 | `hf_compose.py` | 791 | spec JSON → 契约 HTML。场景类型、转场重叠窗、分段字幕裁剪、自定义模板热加载、GSAP 内联 | `xmedia compose/render`、`hf_studio` |
 | `hf_validate.py` | 116 | 契约 HTML 校验（硬门，0 errors 才放行）。协议兼容 HyperFrames | `xmedia validate/render`、`hf_studio`、`gallery_smoke` |
 | `hf_tts.py` | 213 | 旁白生成。`say`（macOS 离线）/ HTTP provider 可插拔，幂等复用（text 没变不重跑） | `xmedia tts/render`、`hf_studio /api/tts` |
-| `hf_studio.py` | 1802 | Studio 本地服务：静态 UI + `/preview` 注入 + `/api/{state,recompose,tts,bake,job,asr,import,import/undo,import/upload,thumbs}` + `build_preview_mix` | `xmedia studio`、用户浏览器 |
+| `hf_studio.py` | 1802 | Studio 本地服务：静态 UI + `/preview` 注入 + `/api/{state,recompose,tts,bake,job,asr,import,import/undo,import/upload,thumbs,digital-human/*}` + `build_preview_mix` | `xmedia studio`、用户浏览器 |
+| `hf_digital_human.py` | 260+ | 数字人 Provider、人物库、参数校验、缓存与 Mock/LiveTalking 生成 | `hf_studio /api/digital-human/*` |
+| `hf_livetalking_session.mjs` | 180+ | LiveTalking WebRTC 会话与录音下载，供 Python Provider 调用 | `hf_digital_human` |
 | `hf_asr.py` | 431 | 语音 → 分段字幕。whisper.cpp / faster-whisper 可插拔（`auto` 链合并两份失败原因），SRT/VTT 零依赖降级 | `xmedia asr/import`、`hf_studio /api/asr` |
 | `hf_import.py` | 252 | 素材目录/单文件 → spec。ffprobe 实长、确定性排序、ASR 字幕按累计起点偏移、可选片尾卡 | `xmedia import`、`hf_studio /api/import` |
 | `hf_reference.py` | 240 | 参考视频 → 同节奏 spec 骨架（HF reference-video 本地弱化版）：ffmpeg 场景检测切镜头、逐镜缩略图对照表、可选 --asr 全局字幕段 | `xmedia reference` |
@@ -381,6 +384,7 @@ hf_studio.py（浏览器编排）
 | `hf_tts_smoke` | TTS provider + compose 拟合 + `<audio>` 发射 | 否 |
 | `hf_studio_smoke` | 注入幂等、契约语义不变、预览音频/混音/缩略图、`/api/*` 闭环 | **是**（烘焙段，缺则 SKIP） |
 | `hf_ai_smoke` | ASR 解析/裁剪、导入确定性、Agent 规则、MCP stdio、Ask AI HTTP | 否 |
+| `hf_digital_human_smoke` | 人物上传、异步任务、缓存、spec 元数据、幂等插入与视频预览 | 否 |
 | `hf_video_scene_smoke` | 视频元素全链：帧推进 + 帧精度 RMS + 音轨 | **是** |
 | `hf_split_scene_smoke` | 片段切割：`video_from` 对位 + 跨段交叉淡化 | **是** |
 | `xmedia_cli_smoke` | doctor + init + render 全链 + 产物验源锚点 | **是** |
@@ -422,6 +426,8 @@ npm run build && cp dist/index.html ../studio_ui.html   # 发布产物
 npm run test           # vitest：纯函数单测 + /api/state 契约测试
 npm run lint:report    # stylelint 完整报告（warning 只报告不阻塞）
 npm run mwg:scan       # modern-web-guidance 存量 legacy 模式扫描
+npm run e2e:timeline   # 自建临时项目：时间轴拖拽/裁剪/多轨/转场回归
+npm run e2e:digital-human # 自建临时项目：数字人生成→时间轴→定位→统一导出
 
 # 端到端基线回归（需要先起服务 + Chromium）
 python3 tools/hf_studio.py <contract.html> --serve --spec <spec.json> --port 8121

@@ -9,3 +9,11 @@ export var ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3];
 export var phX = function (t) { return HEAD_W + t * tlPPS; };
 /* 时间轴：HEAD_W = 轨道头宽（常量），tlPPS 等可变量在 shared/store。 */
 export var HEAD_W = 150;
+export var SCENE_TYPE_NAMES = {
+  title: "标题", text: "正文", stats: "数字统计", list: "要点清单",
+  comparison: "双列对比", quote: "金句引文", outro: "片尾",
+  html: "自由 HTML", lottie: "Lottie 动画"
+};
+export function sceneTypeName(type) {
+  return SCENE_TYPE_NAMES[type] || "自定义场景";
+}

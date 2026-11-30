@@ -7,6 +7,7 @@ import { renderSceneList, selectScene } from "./scenes.js";
 import { renderTimeline } from "../timeline/render.js";
 import { askOpen } from "../agent/ask.js";
 import { watch } from "../shared/store.js";
+import { sceneTypeName } from "../shared/state.js";
 
 var curRightTab = "insp";
 var selectedDomEl = null;
@@ -372,14 +373,14 @@ export function renderFilesPanel() {
   if (curFilesDir) {
     var back = document.createElement("button");
     back.type = "button";
-    back.textContent = "< All files";
+    back.textContent = "< 所有文件";
     back.onclick = function () { curFilesDir = ""; renderFilesPanel(); };
     crumb.appendChild(back);
     var sp = document.createElement("span");
     sp.textContent = "/ " + curFilesDir;
     crumb.appendChild(sp);
   } else {
-    crumb.textContent = "All files (" + (allItems.length + (scenes.length ? 1 : 0)) + ")";
+    crumb.textContent = "所有文件（" + (allItems.length + (scenes.length ? 1 : 0)) + "）";
   }
 
   grid.replaceChildren();
@@ -427,8 +428,8 @@ export function renderFilesPanel() {
     compCard.className = "file-card";
     compCard.innerHTML =
       '<div class="file-thumb">📁</div>' +
-      '<div class="file-meta"><div class="file-name">compositions</div>' +
-      '<div class="file-kind"><span>Folder · ' + scenes.length + '</span></div></div>';
+      '<div class="file-meta"><div class="file-name">合成场景</div>' +
+      '<div class="file-kind"><span>文件夹 · ' + scenes.length + '</span></div></div>';
     compCard.onclick = function () { curFilesDir = "compositions"; renderFilesPanel(); };
     grid.appendChild(compCard);
   }
@@ -459,7 +460,7 @@ export function renderFilesPanel() {
     card.innerHTML =
       '<div class="file-thumb">📁</div>' +
       '<div class="file-meta"><div class="file-name">' + escHtml(d) + '</div>' +
-      '<div class="file-kind"><span>Folder · ' + dirs[d] + '</span></div></div>';
+      '<div class="file-kind"><span>文件夹 · ' + dirs[d] + '</span></div></div>';
     card.onclick = function () { curFilesDir = d; renderFilesPanel(); };
     grid.appendChild(card);
   });
@@ -550,7 +551,7 @@ export function renderLayersPanel() {
   scenes.forEach(function (sc, i) {
     var opt = document.createElement("option");
     opt.value = String(i);
-    var t = sc.text || sc.title || sc.quote || sc.value || sc.type || "scene";
+    var t = sc.text || sc.title || sc.quote || sc.value || sc.type || "场景";
     opt.textContent = "#" + (i + 1) + " · " + String(t).replace(/<[^>]+>/g, "").slice(0, 18);
     if (i === idx) opt.selected = true;
     sel.appendChild(opt);
@@ -858,7 +859,7 @@ export function renderPvSceneTabs() {
     var btn = document.createElement("button");
     btn.className = "pv-tab" + (i === selIdx ? " active" : "");
     btn.type = "button";
-    btn.title = "第 " + (i + 1) + " 镜 (" + (sc.type || "text") + ")";
+    btn.title = "第 " + (i + 1) + " 镜（" + sceneTypeName(sc.type || "text") + "）";
     btn.textContent = lbl;
     btn.onclick = function () {
       selectScene(i, true);

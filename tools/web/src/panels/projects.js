@@ -25,13 +25,13 @@ function renderList(view, projects) {
   var mkNew = document.createElement("a");
   mkNew.className = "pj-new";
   mkNew.href = "/?new=1";
-  mkNew.innerHTML = "<b>＋ New video</b><i>做个东西——三步向导</i>";
+  mkNew.innerHTML = "<b>＋ 新建视频</b><i>做个东西——三步向导</i>";
   view.appendChild(mkNew);
 
   /* 灵感库（Inspirations）：示例 spec 一键新建 */
   var insp = document.createElement("div");
   insp.className = "pj-insp";
-  insp.innerHTML = '<div class="pj-sec">Inspirations</div>';
+  insp.innerHTML = '<div class="pj-sec">灵感库</div>';
   var inspRow = document.createElement("div");
   inspRow.className = "pj-insp-row";
   inspRow.innerHTML = '<span class="sb-empty">加载灵感…</span>';
@@ -66,7 +66,7 @@ function renderList(view, projects) {
   /* 项目列表（真帧缩略图卡，当前项目高亮） */
   var sec = document.createElement("div");
   sec.className = "pj-sec";
-  sec.textContent = "Projects " + projects.length;
+  sec.textContent = "项目 " + projects.length;
   view.appendChild(sec);
   var grid = document.createElement("div");
   grid.className = "pj-nav";

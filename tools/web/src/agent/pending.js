@@ -105,7 +105,7 @@ $("ask-backend").onclick = function () {
   askBackend = askBackend === "agent" ? "rule" : "agent";
   askModeLabel();
   askAdd(askBackend === "agent"
-      ? "已切换到 agent 模式：本地 LLM 子进程自主改 spec/重跑 compose"
+      ? "已切换到智能体模式：本地大模型子进程自主修改 spec 并重跑合成"
           + "（可在气泡下方随时点击停止）"
       : "已切换到规则引擎模式：预置指令与上下文即时生效（或走已配 API）", "bot");
 };
@@ -126,6 +126,10 @@ $("ask-input").addEventListener("keydown", function (ev) {
 });
 [].forEach.call(document.querySelectorAll("#ask-quick button"), function (b) {
   b.onclick = function () {
+    if (b.hasAttribute("data-human")) {
+      window.dispatchEvent(new CustomEvent("hf-digital-human"));
+      return;
+    }
     if (b.getAttribute("data-open") === "import") {
       askOpen(false); impOpen(true); return;
     }

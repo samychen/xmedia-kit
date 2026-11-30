@@ -3,6 +3,8 @@ import { refresh } from "../panels/status.js";
 import { api } from "../shared/api-client.js";
 import { log, $, escHtml } from "../shared/dom.js";
 import { watch } from "../shared/store.js";
+import { sceneTypeName } from "../shared/state.js";
+import { openDigitalHumanCard } from "./digital-human.js";
 
 let activeJobId = null;
 let drawBounds = null;
@@ -25,21 +27,21 @@ export function askModeLabel() {
   var modeEl = $("ask-mode");
   if (!b || !modeEl) return;
   if (askBackend === "agent") {
-    modeEl.textContent = m.llm ? ("API Agent：" + (m.llm_model || "API")) :
-                       (m.cli ? "本地 agent：" + m.cli :
-                                "本地 agent（未检测到 CLI）");
+    modeEl.textContent = m.llm ? ("API 智能体：" + (m.llm_model || "API")) :
+                       (m.cli ? "本地智能体：" + m.cli :
+                                "本地智能体（未检测到 CLI）");
     b.textContent = "→ 规则引擎";
   } else {
     var via = m.llm ? ("大模型 " + (m.llm_model || "API")) : "规则引擎";
-    modeEl.textContent = m.cli ? via + " · agent 可用" : via;
-    b.textContent = "→ agent";
+    modeEl.textContent = m.cli ? via + " · 智能体可用" : via;
+    b.textContent = "→ 智能体";
   }
   b.disabled = false;
   var cfgSt = $("ask-cfg-state");
   if (cfgSt) {
     cfgSt.textContent = m.llm
       ? ("已启用：" + (m.llm_model || "API"))
-      : "未配置 API Key / Endpoint";
+      : "未配置 API Key / 接口地址";
   }
 }
 
@@ -73,8 +75,8 @@ function renderCtxBar() {
     var sc = scenes[selIdx];
     var tm = Number(lastTime || 0).toFixed(1);
     items.push({
-      label: "📌 第 " + (selIdx + 1) + " 镜 (" + (sc.type || "text") +
-             ") · " + tm + "s",
+      label: "📌 第 " + (selIdx + 1) + " 镜（" + sceneTypeName(sc.type || "text") +
+             "） · " + tm + "s",
       clear: function () { ctxPinned = false; renderCtxBar(); }
     });
   }
@@ -229,12 +231,12 @@ function setStopVisible(visible) {
 }
 
 function askRunAgentJob(msg, ctx) {
-  var pending = askAdd("agent 启动中…", "bot");
+  var pending = askAdd("智能体启动中…", "bot");
   return api("/api/agent/chat", { message: msg, context: ctx })
     .then(function (r) {
       if (r.job === null || r.job === undefined) {
         renderBotBubble(pending, {
-          reply: r.reply || "agent 不可用",
+          reply: r.reply || "智能体不可用",
           err: true,
           suggestions: ["加一个标题卡", "全部转场改成 fade"]
         });
@@ -264,16 +266,16 @@ function askRunAgentJob(msg, ctx) {
         activeJobId = null;
         setStopVisible(false);
         renderBotBubble(pending, {
-          reply: s.reply || "（agent 无输出）",
+          reply: s.reply || "（智能体无输出）",
           steps: s.steps,
           diff: s.diff,
           err: !!s.error,
           canUndo: !s.error && !!s.spec_updated
         });
         if (s.error) {
-          log("agent [" + s.agent + "] 错误：" + s.error, "err");
+          log("智能体 [" + s.agent + "] 错误：" + s.error, "err");
         } else {
-          log("agent [" + s.agent + "] 完成", "ok");
+          log("智能体 [" + s.agent + "] 完成", "ok");
         }
         return s;
       }).catch(function (e) {
@@ -296,7 +298,7 @@ export function askRun(msg, opts) {
     if (String(r.reply || "").indexOf("我不确定这条指令") === 0 &&
         (state.agent || {}).cli) {
       pending.remove();
-      log("规则引擎未命中，已转本地 agent 处理", "ok");
+      log("规则引擎未命中，已转本地智能体处理", "ok");
       return askRunAgentJob(msg, ctx);
     }
     renderBotBubble(pending, {
@@ -307,9 +309,12 @@ export function askRun(msg, opts) {
       suggestions: r.suggestions,
       choices: r.choices
     });
-    log("Ask AI [" + (r.mode || "rule") + "]：" +
+    log("AI 助手 [" + (r.mode || "rule") + "]：" +
         (r.reply || "") + (r.error ? "（" + r.error + "）" : ""),
         r.error ? "err" : "ok");
+    if (r.digital_human) {
+      openDigitalHumanCard(r.digital_human, r.digital_human.options);
+    }
     if (r.import && r.import.notes) askAdd(r.import.notes.join("\n"), "bot");
     if (r.asr) {
       askAdd(r.asr.ok ? "识别到 " + r.asr.segments + " 段字幕" :
@@ -329,7 +334,7 @@ export function askRun(msg, opts) {
     return r;
   }).catch(function (e) {
     renderBotBubble(pending, { reply: "请求失败：" + e.message, err: true });
-    log("Ask AI 失败：" + e.message, "err");
+    log("AI 助手失败：" + e.message, "err");
     throw e;
   });
 }
@@ -345,7 +350,7 @@ export function askSend(msg) {
     var needRefresh = !res || res.spec || res.spec_updated ||
         res.action === "tts" || res.action === "import" ||
         res.action === "asr" || res.action === "reference" ||
-        res.action === "recompose";
+        res.action === "digital_human" || res.action === "recompose";
     return needRefresh ? refresh(false) : null;
   }).then(function () {
     askModeLabel();

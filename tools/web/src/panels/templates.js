@@ -66,7 +66,7 @@ export function tplRender() {
       desc.textContent = t.description || "";
       var slots = document.createElement("div");
       slots.className = "tpl-slots";
-      slots.textContent = "slots: " + (t.slots || []).join(" · ");
+      slots.textContent = "占位槽：" + (t.slots || []).join(" · ");
       var ins = document.createElement("button");
       ins.className = "btn tpl-ins"; ins.type = "button";
       ins.textContent = "插入场景";

@@ -2,11 +2,11 @@ import { fps } from "../shared/time.js";
 
 /* ---------------- 时间轴 ---------------- */
 export var TRACKS = [
-  { kind: "scene", name: "场景 / Video", row: "v-scene" },
-  { kind: "caption", name: "字幕 / Captions", row: "v-caption" },
-  { kind: "narration", name: "旁白 / Voice", row: "v-audio" },
-  { kind: "sfx", name: "音效 / SFX", row: "v-audio" },
-  { kind: "bgm", name: "音乐 / BGM", row: "v-audio" }
+  { kind: "scene", name: "场景 / 视频", row: "v-scene" },
+  { kind: "caption", name: "字幕", row: "v-caption" },
+  { kind: "narration", name: "旁白", row: "v-audio" },
+  { kind: "sfx", name: "音效（SFX）", row: "v-audio" },
+  { kind: "bgm", name: "音乐（BGM）", row: "v-audio" }
 ];
 export var CLIP_PALETTE = ["#1a2a4e", "#252046", "#183c37", "#3d2a1c",
                     "#202f4a", "#2c1f3d"];

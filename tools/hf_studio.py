@@ -21,6 +21,7 @@ import base64
 import hashlib
 import shutil
 import json
+import mimetypes
 import os
 import re
 import shlex
@@ -60,8 +61,8 @@ BUILTIN_LOTTIE_TEMPLATE = {
         'fill="none" stroke="#ff6ba8" stroke-width="26"/>'
         '<circle class="lottie-core" cx="256" cy="256" r="62" '
         'fill="#ff6ba8"/>'
-        '</svg><strong>Lottie Motion</strong>'
-        '<span>Pulse · Loop · Local JSON</span></div>'),
+        '</svg><strong>Lottie 动效</strong>'
+        '<span>脉冲 · 循环 · 本地 JSON</span></div>'),
     "preview_css": (
         '.tpl-lottie-pulse{height:100%;display:flex;flex-direction:column;'
         'align-items:center;justify-content:center;gap:18px;'
@@ -1070,7 +1071,7 @@ def studio_ui():
     tag = hashlib.md5(html.encode("utf-8")).hexdigest()[:6]
     return html.replace(
         "</body>",
-        '<div id="build-tag">build ' + tag + '</div>'
+        '<div id="build-tag">构建 ' + tag + '</div>'
         '<script>(function(){'
         'if(location.search.indexOf("diag=1")>=0){'
         'history.replaceState(null,"",location.pathname);}})();</script></body>')
@@ -1103,6 +1104,8 @@ class StudioServer:
         self.job_seq = 0
         self.agent_jobs = {}       # agent chat job 表（id → 状态）
         self.agent_chat_seq = 0
+        self.digital_human_jobs = {}
+        self.digital_human_seq = 0
         self._llm_config = {}      # 运行期 OpenAI 兼容 API 配置（仅存内存）
         self.current_html = ""
         if self.contract_path:
@@ -1620,11 +1623,11 @@ class StudioServer:
         notes = [f"参考分析：{report.get('shots')} 镜 / "
                  f"{report.get('duration')}s → 同节奏骨架",
                  f"对照表：{report.get('shots_json')}"
-                 "（Storyboard 逐镜审阅可看连拍帧）"]
+                 "（“分镜”逐镜审阅可看连拍帧）"]
         if report.get("captions"):
-            notes.append("ASR 字幕已挂全局 captions（Script 页签逐词改）")
+            notes.append("ASR 字幕已挂全局 captions（可在“台词”页签逐词修改）")
         out = self._apply_spec(spec)
-        notes.append("骨架文案是占位——逐镜改词用 Storyboard / Script 页签，"
+        notes.append("骨架文案是占位——逐镜改词用“分镜 / 台词”页签，"
                      "或直接告诉我每段要说什么")
         return {"notes": notes, "spec": out.get("spec", spec),
                 "composed": out.get("composed")}
@@ -1969,7 +1972,7 @@ class StudioServer:
         d, stem = self._resolve_brand_stem(body.get("name"))
         jpath = os.path.realpath(os.path.join(d, stem + ".json"))
         if not (jpath.startswith(d + os.sep) and os.path.isfile(jpath)):
-            raise RuntimeError("品牌 kit 不存在")
+            raise RuntimeError("品牌套件不存在")
         brand = json.load(open(jpath, encoding="utf-8"))
 
         if "colors" in body and isinstance(body["colors"], list):
@@ -2025,7 +2028,7 @@ class StudioServer:
             up = body["upload_logo"]
             ext = os.path.splitext(str(up.get("filename") or "logo.png"))[1].lower()
             if ext not in (".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico"):
-                raise ValueError("不支持的 Logo 格式")
+                raise ValueError("不支持的徽标格式")
             data_bytes = _decode_data_url(up.get("data_url"))
             os.makedirs(os.path.join(d, "assets"), exist_ok=True)
             dest = os.path.join(d, "assets", f"{stem}-logo{ext}")
@@ -2435,6 +2438,141 @@ class StudioServer:
         self._record_run()
         self._write_spec(spec)
         return self._compose()
+
+    def _digital_human_catalog(self):
+        import hf_digital_human
+        return hf_digital_human.catalog(self._spec_root())
+
+    def _digital_human_upload(self, body):
+        import hf_digital_human
+        return hf_digital_human.save_avatar(
+            self._spec_root(), body.get("name"), body.get("data"))
+
+    def _digital_human_avatar(self, avatar_id):
+        import hf_digital_human
+        root = self._spec_root()
+        avatar = next((a for a in hf_digital_human.list_avatars(root)
+                       if a["id"] == avatar_id), None)
+        if avatar is None:
+            raise RuntimeError("未知人物素材")
+        if avatar.get("file"):
+            full = hf_digital_human.avatar_file(root, avatar_id)
+            ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+            with open(full, "rb") as fh:
+                return fh.read(), ctype
+        label = avatar["name"].replace("Presenter ", "P")
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">'
+               '<rect width="320" height="320" rx="28" fill="#172033"/>'
+               f'<circle cx="160" cy="120" r="58" fill="{avatar["color"]}"/>'
+               f'<path d="M52 320v-52a108 108 0 0 1 216 0v52" fill="{avatar["color"]}"/>'
+               f'<text x="160" y="300" text-anchor="middle" fill="white" '
+               f'font-family="sans-serif" font-size="30">{label}</text></svg>')
+        return svg, "image/svg+xml"
+
+    def _start_digital_human(self, body):
+        import hf_digital_human
+        if self.current_spec is None:
+            raise RuntimeError("未绑定 spec 文件")
+        root = os.path.realpath(self._spec_root())
+        opts = hf_digital_human.normalize_options(body.get("options"), root)
+        with self._lock:
+            job_id = self.digital_human_seq
+            self.digital_human_seq += 1
+            job = {"id": job_id, "options": opts, "project": root,
+                   "spec_path": self.spec_path, "running": True, "done": False,
+                   "progress": 0, "stage": "等待生成", "error": None,
+                   "inserted": False, "scene_index": None, "cached": False,
+                   "auto_insert": bool(body.get("auto_insert", True)),
+                   "start": time.time()}
+            self.digital_human_jobs[job_id] = job
+        threading.Thread(target=self._digital_human_thread, args=(job,),
+                         daemon=True).start()
+        return {"id": job_id, **self._digital_human_status(job_id)}
+
+    def _digital_human_thread(self, job):
+        import hf_digital_human
+        root = job["project"]
+        try:
+            def progress(value, stage):
+                with self._lock:
+                    job["progress"] = value
+                    job["stage"] = stage
+            opts, rel, duration, cached = hf_digital_human.generate(
+                job["options"], root, progress)
+            full = os.path.realpath(os.path.join(root, rel))
+            with self._lock:
+                job.update({"output": rel, "duration": duration,
+                            "cached": cached})
+                self.external_files.add(full)
+            if job["auto_insert"]:
+                self._insert_digital_human(job["id"])
+        except Exception as exc:
+            with self._lock:
+                job["error"] = str(exc)
+                job["stage"] = "生成失败"
+        finally:
+            with self._lock:
+                job["running"] = False
+                job["done"] = True
+
+    def _digital_human_status(self, job_id):
+        with self._lock:
+            job = self.digital_human_jobs.get(job_id)
+            if job is None:
+                raise RuntimeError("无此数字人任务")
+            result = {k: v for k, v in job.items() if k != "spec_path"}
+            result["elapsed"] = round(time.time() - job["start"], 2)
+            if job.get("output"):
+                full = os.path.realpath(os.path.join(job["project"], job["output"]))
+                result["preview_url"] = EXTERNAL_ASSET_PREFIX + full
+            return result
+
+    def _insert_digital_human(self, job_id, after_index=None):
+        import hf_agent
+        with self._lock:
+            job = self.digital_human_jobs.get(job_id)
+            if job is None or not job.get("output"):
+                raise RuntimeError("数字人尚未生成完成")
+            if job.get("inserted"):
+                return {"scene_index": job["scene_index"], "inserted": False}
+            if (not self.spec_path or
+                    os.path.realpath(self._spec_root()) != job["project"]):
+                raise RuntimeError("项目已切换，请返回原项目插入数字人")
+            spec = copy.deepcopy(self.current_spec)
+            scenes = spec.get("scenes") or []
+            if after_index is None:
+                pos = len(scenes)
+            else:
+                after_index = int(after_index)
+                if not 0 <= after_index < len(scenes):
+                    raise ValueError("插入位置无效")
+                pos = after_index + 1
+            opts = job["options"]
+            scene = {"type": "html", "html": "", "css": "", "bg": "#000000",
+                     "duration": job["duration"], "animation": "none",
+                     "transition": "none", "video": job["output"],
+                     "digital_human": {**opts, "job_id": job_id,
+                                       "output": job["output"]}}
+            if pos:
+                anchor = scenes[pos - 1]
+                if "start" in anchor or int(anchor.get("track") or 0) > 0:
+                    meta = (parse_scenes(self.current_html) or [None] * len(scenes))[pos - 1]
+                    end = (float(meta.get("start", 0)) if meta else 0) + \
+                        float(anchor.get("duration") or job["duration"])
+                    scene["track"] = int(anchor.get("track") or 0)
+                    scene["start"] = round(end, 3)
+            scenes.insert(pos, scene)
+            spec["scenes"] = scenes
+            hf_agent.validate_spec(spec, self._spec_root())
+            self._record_run("插入 AI 数字人")
+            self._write_spec(spec)
+            composed = self._compose()
+            if not composed.get("ok"):
+                raise RuntimeError("数字人已写入，但契约校验未通过")
+            job["inserted"] = True
+            job["scene_index"] = pos
+            return {"scene_index": pos, "inserted": True,
+                    "duration": job["duration"]}
 
     PROJECT_RUNS_MAX = 20
 
@@ -3059,6 +3197,8 @@ class StudioServer:
                 out["asr"] = self._run_asr(args)
             elif action == "reference":
                 out["reference"] = self._run_reference(args)
+            elif action == "digital_human":
+                out["digital_human"] = self._start_digital_human(args)
             elif action == "recompose":
                 out["composed"] = self._compose()
         except Exception as e:
@@ -3351,9 +3491,9 @@ class StudioServer:
         probe = self._agent_probe()
         if not probe["cli"]:
             return {"job": None, "agent": "none", "mode": "help",
-                    "reply": "本机未检测到可用的 agent CLI（claude / codebuddy / codex）。\n"
+                    "reply": "本机未检测到可用的智能体 CLI（claude / codebuddy / codex）。\n"
                              "接入方式三选一：\n"
-                             "1. 点击对话框右上角「⚙ API」配置兼容大模型接口即刻使用\n"
+                             "1. 点击对话框右上角「⚙ API 设置」配置兼容大模型接口即刻使用\n"
                              "2. 安装 Claude Code / CodeBuddy / Codex CLI 后重启 Studio\n"
                              "3. 切回「规则引擎」使用内置快捷指令与上下文改镜"}
         with self._lock:
@@ -3363,7 +3503,7 @@ class StudioServer:
             before_scenes = copy.deepcopy(
                 (self.current_spec or {}).get("scenes") or [])
             job = {"id": job_id, "message": message, "agent": probe["cli"],
-                   "running": True, "tail": "正在启动本地 Agent…", "reply": "",
+                   "running": True, "tail": "正在启动本地智能体…", "reply": "",
                    "steps": [{"kind": "think", "label": f"启动 {probe['cli']}",
                               "status": "running"}],
                    "spec_updated": False, "error": None, "done": False,
@@ -3412,7 +3552,7 @@ class StudioServer:
                     for st in job["steps"]:
                         st["status"] = "done"
                     job["steps"].append({"kind": "stop", "label": "已手动中止", "status": "done"})
-                    job["reply"] = "已取消本轮 Agent 执行。"
+                    job["reply"] = "已取消本轮智能体执行。"
                     job["error"] = "cancelled"
                     return
                 for st in job["steps"]:
@@ -3441,7 +3581,7 @@ class StudioServer:
         with self._lock:
             job = self.agent_jobs.get(job_id)
             if job is None:
-                raise RuntimeError("无此 agent 任务")
+                raise RuntimeError("无此智能体任务")
             job["cancelled"] = True
             proc = job.get("proc")
         if proc and proc.poll() is None:
@@ -3501,7 +3641,7 @@ class StudioServer:
                     proc.kill()
                     with self._lock:
                         job["error"] = "timeout"
-                        job["reply"] = f"agent 运行超时（{self.AGENT_CHAT_TIMEOUT_S}s）"
+                        job["reply"] = f"智能体运行超时（{self.AGENT_CHAT_TIMEOUT_S}s）"
                     self._chat_log(message, job["reply"], cli)
                     return
                 events = sel.select(timeout=0.5)
@@ -3565,12 +3705,12 @@ class StudioServer:
                         st["status"] = "done"
                     job["steps"].append({"kind": "stop", "label": "已手动中止",
                                          "status": "done"})
-                    job["reply"] = "已取消本轮 Agent 执行。"
+                    job["reply"] = "已取消本轮智能体执行。"
                     job["error"] = "cancelled"
-                self._chat_log(message, "已取消本轮 Agent 执行。", cli)
+                self._chat_log(message, "已取消本轮智能体执行。", cli)
                 return
             reply = (texts[-1] if texts else "").strip() or (
-                "\n".join(tool_steps[-3:]) or "（agent 无文本输出）")
+                "\n".join(tool_steps[-3:]) or "（智能体无文本输出）")
             spec_changed = (bool(spec_path) and os.path.exists(spec_path) and
                             os.path.getmtime(spec_path) > spec_mtime_before)
             # CLI 启动/登录失败且 LLM 已配置（⚙ API / 环境变量）→ 自动
@@ -3597,7 +3737,7 @@ class StudioServer:
                 err_tail = "\n".join(raw_lines[-8:]) or reply
                 with self._lock:
                     job["spec_updated"] = spec_changed
-                    job["reply"] = err_tail[-800:] or "agent 非零退出"
+                    job["reply"] = err_tail[-800:] or "智能体非零退出"
                     job["error"] = f"exit {proc.returncode}"
                 self._chat_log(message, job["reply"], cli)
                 return
@@ -3614,16 +3754,16 @@ class StudioServer:
                     st["status"] = "done"
                 job["spec_updated"] = spec_changed
                 if is_error:
-                    job["error"] = ("agent 上报错误（常见为 CLI 配置的模型不可用："
+                    job["error"] = ("智能体上报错误（常见为 CLI 配置的模型不可用："
                                     "请检查模型或登录态）")
-                job["reply"] = reply[-2000:] or "（agent 无输出）"
+                job["reply"] = reply[-2000:] or "（智能体无输出）"
                 job["diff"] = diff
             self._chat_log(message, job["reply"], cli, diff=diff,
                            steps=job.get("steps"))
         except Exception as e:
             with self._lock:
                 job["error"] = str(e)
-                job["reply"] = f"agent 执行异常：{e}"
+                job["reply"] = f"智能体执行异常：{e}"
             self._chat_log(message, job["reply"], cli)
         finally:
             if sel is not None:
@@ -3642,7 +3782,7 @@ class StudioServer:
         with self._lock:
             job = self.agent_jobs.get(job_id)
             if job is None:
-                raise RuntimeError("无此 agent 任务")
+                raise RuntimeError("无此智能体任务")
             return {"running": bool(job.get("running", False)),
                     "done": bool(job.get("done", False)),
                     "cancelled": bool(job.get("cancelled", False)),
@@ -3723,16 +3863,16 @@ def make_handler(server_ref):
                 self._json({"inspirations": [
                     {"id": "launch-20s", "arc": "launch",
                      "title": "20 秒产品发布片",
-                     "hint": "Hook → 亮点 → 证明 → CTA 的标准四段",
+                     "hint": "钩子 → 亮点 → 证明 → 行动号召的标准四段",
                      "message": "给团队发布我们的新工作流「一次搞定」，"
                                 "把发布节奏压缩到 20 秒"},
                     {"id": "explainer-101", "arc": "explainer",
                      "title": "一分钟讲清一件事",
-                     "hint": "What → Why → How 的科普节奏",
+                     "hint": "是什么 → 为什么 → 怎么做的科普节奏",
                      "message": "讲清楚我们的确定性视频管线是怎么工作的"},
                     {"id": "listicle-3", "arc": "listicle",
                      "title": "三个理由清单体",
-                     "hint": "numbered enumeration，条目逐一点亮",
+                     "hint": "编号列举，条目逐一点亮",
                      "message": "换掉手工剪辑的三个理由"},
                     {"id": "compare-orbit", "arc": "comparison",
                      "title": "新旧方案对比",
@@ -3740,9 +3880,20 @@ def make_handler(server_ref):
                      "message": "手工剪辑对比确定性合成「一次合成永不翻车」"},
                     {"id": "problem-fix", "arc": "problem-solution",
                      "title": "痛点-方案钩子",
-                     "hint": "Hook 抛问题 → 方案反转 → 证明",
+                     "hint": "钩子抛出问题 → 方案反转 → 证明",
                      "message": "切片发布还在被手工流程拖慢「从半天到一分钟」"},
                 ]})
+            elif path == "/api/digital-human/catalog":
+                self._json(srv._digital_human_catalog())
+            elif path.startswith("/api/digital-human/avatar/"):
+                avatar_id = urllib.parse.unquote(
+                    path[len("/api/digital-human/avatar/"):])
+                data, ctype = srv._digital_human_avatar(avatar_id)
+                self._send(200, data, ctype)
+            elif path.startswith("/api/digital-human/jobs/"):
+                job_id = urllib.parse.unquote(
+                    path[len("/api/digital-human/jobs/"):])
+                self._json(srv._digital_human_status(int(job_id)))
             elif path == "/api/brands":
                 self._json(srv._brands_list())
             elif path.startswith("/api/brand-shot/"):
@@ -4147,6 +4298,15 @@ def make_handler(server_ref):
                     self._json(srv._run_import(body))
                 elif path == "/api/import/undo":
                     self._json(srv._undo_import())
+                elif path == "/api/digital-human/upload":
+                    self._json(srv._digital_human_upload(body))
+                elif path == "/api/digital-human/jobs":
+                    self._json(srv._start_digital_human(body))
+                elif path == "/api/digital-human/jobs/insert":
+                    raw_id = body.get("id")
+                    self._json(srv._insert_digital_human(
+                        int(raw_id) if raw_id is not None else -1,
+                        body.get("after_index")))
                 elif path == "/api/brand/scan":
                     self._json(srv._brand_scan_api(body))
                 elif path == "/api/brand/default":
@@ -4495,16 +4655,16 @@ h1 {{ font-size: 22px; margin: 0 0 4px }}
 <h1>xmedia Studio</h1>
 <div class="sub">做个东西 → 分镜审阅 → 导出 MP4（全部本地、确定性管线）</div>
 <div class="mk">
-  <div class="mk-step" id="mk-step-label">1 of 3 · 你想做个什么？</div>
-  <div class="mk-grid" role="group" aria-label="你想做个什么？">{arc_cards}</div>
+  <div class="mk-step" id="mk-step-label">第 1/3 步 · 你想做什么？</div>
+  <div class="mk-grid" role="group" aria-label="你想做什么？">{arc_cards}</div>
   <div class="mk-fields" id="mk-fields" style="display:none">
-    <div class="mk-step">2 of 3 · 这条片子说什么</div>
+    <div class="mk-step">第 2/3 步 · 这条片子讲述什么</div>
     <textarea id="message" placeholder="一句话说你要做什么视频，例如：把切片发布从半天缩短到一分钟「切片工作流」"></textarea>
     <div class="mk-row">
       <input id="audience" placeholder="受众（可选）">
       <input id="mood" placeholder="音乐/能量（可选）">
     </div>
-    <div class="mk-step" style="margin-top:8px">3 of 3 · 品牌（可选）</div>
+    <div class="mk-step" style="margin-top:8px">第 3/3 步 · 品牌（可选）</div>
     <div class="mk-row">
       <select id="brand"><option value="">不用品牌（默认色板）</option></select>
       <input id="name" placeholder="项目名（可选，默认自动）" style="flex:1">
@@ -4514,8 +4674,8 @@ h1 {{ font-size: 22px; margin: 0 0 4px }}
   <div id="msg"></div>
 </div>
 <div class="guide">
-  <div class="g-step"><b>1</b> 选一个叙事类型 → 一句话 brief →「合成首剪」（5 个商业叙事 Arc）</div>
-  <div class="g-step"><b>2</b> 编辑页左栏「对话」说一句话改内容 · 预览区「Storyboard」全局逐镜审阅真实帧</div>
+  <div class="g-step"><b>1</b> 选一个叙事类型 → 一句话创意简报 →「合成首剪」（5 个商业叙事类型）</div>
+  <div class="g-step"><b>2</b> 编辑页左栏「对话」说一句话改内容 · 预览区「分镜」全局逐镜审阅真实帧</div>
   <div class="g-step"><b>3</b> 顶栏「导出 MP4」选画质/格式/帧率出片（全部本地、确定性管线）</div>
 </div>
 <h2 style="font-size:15px">项目</h2>
@@ -4536,7 +4696,7 @@ h1 {{ font-size: 22px; margin: 0 0 4px }}
     }});
     fields.style.display = "flex";
     label.textContent = "已选「" + btn.querySelector("b").textContent +
-                        "」· 2 of 3 这条片子说什么";
+                        "」· 第 2/3 步：这条片子讲述什么";
     /* sentence 引导（HF 把挑选合成一句话的本地对应）：按 Arc 换
        完整例句作 placeholder——用户改句子而不是从空白填表 */
     document.getElementById("message").placeholder = {{

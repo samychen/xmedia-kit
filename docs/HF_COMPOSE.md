@@ -403,6 +403,7 @@ filmstrip 立刻不同。旁白拟合时长的片段（有 `narration`）拒绝�
 | ASR 分段字幕 | `xmedia asr <media\|.srt\|.vtt> -o captions.json [--provider auto\|srt\|whisper\|fw]`；输出 `{segments:[{start,end,text}]}`，填进 spec `captions.segments` |
 | 素材自动导入 | `xmedia import <dir> -o spec.json [--asr] [--captions cap.srt] [--endcard] [--format 9:16]`；ffprobe 实长按文件名排序排时间轴 |
 | 自然语言编辑 | Studio 左栏「对话」主面板（Ctrl/⌘ + K 聚焦输入）或 `POST /api/agent`；规则引擎零配置（8 类高频指令），agent 走 `XMEDIA_AGENT_CMD` 任意 CLI / OpenAI 兼容 LLM |
+| AI 数字人 | Studio「AI 数字人」卡片：人物 / 音色 / 台词 / 画幅 / 模型 / Plan / Make → 异步生成并插入时间轴；LiveTalking 走本地 WebRTC；Mock 仅在显式测试开关下作为无声占位视频，产物统一为 `scenes[].video` |
 | MCP server | `xmedia mcp --studio-url http://127.0.0.1:8120`（stdio JSON-RPC，11 个 tools） |
 
 ### TTS provider（hf_tts.py）
@@ -474,6 +475,7 @@ say/网络）——`ctest -R hf_tts_smoke`。
 | content[] | array | `[]` | 子项（text/list 类型，每项 `{text}`）|
 | video | string | — | 实拍视频素材路径（相对 spec 目录或绝对路径）；生成 `<video class="scene-video" data-start/data-duration>`，画面由导出侧 FFmpeg 原生视频层供给，`visibility:hidden` 不进光栅（CEF OSR 的 `<video>` 不随 seek 重绘）。素材**自带音轨默认保留**并进导出混音与 Studio 预览混音（`muted` 只作用于页面元素，声音走音频管线）。素材导入见下方「素材自动导入」|
 | video_from | number | `0` | 源视频内起点（秒）：该场景从素材的第 `video_from` 秒开始取画面 / 音轨，写进 `<video data-media-start>`（与 `data-start` 同单位：秒）。片段切割的产物——后段 = 刀口偏移，0 时完全不发该属性（未切割的 spec 产物逐字节不变）|
+| digital_human | object | — | AI 数字人可重生成元数据：`provider`（`livetalking`；`mock` 仅测试模式）、`avatar_id`、`script`、`voice`、`shape`（`16:9` / `9:16` / `1:1`，兼容 `portrait` / `circle` / `wide`）、`model`、`job_id`、`output`；画面与音轨仍由 `video` 承载，Inspector 可重新打开配置并生成 |
 | captions | array | — | **场景相对秒**的分段字幕 `[{start, end, text}]`；优先于顶层 `captions.segments`。有分段时不再渲染「旁白整段字幕」|
 | sfx | string | — | 场景级音效覆盖（覆盖关键词与类型默认）|
 | src | string | — | Lottie 本地 JSON 路径（相对 spec 目录或绝对路径）；仅 `lottie` 类型使用，禁止远程/脚本 URL |
@@ -702,12 +704,79 @@ undo_label` 供面板预填与提示。
 404，而契约文件仍保留原始绝对路径（`file://` 导出语义不变）。未登记的路径
 一律拒绝访问。
 
+### AI 数字人（Studio 模板媒体层）
+
+Studio 左栏「对话」的 **AI 数字人** 按钮（或 Ask AI 输入「生成数字人，台词：……」）
+打开任务卡片，按 `Avatar → Voice → Script → Shape → Provider → Model →
+Plan → Make` 配置并异步生成。内置产品主讲、课程讲解、
+新闻播报、欢迎向导四个预设；人物支持内置卡片与上传 PNG/JPEG/WebP（最大 8 MiB）。
+生成完成后片段自动进入时间轴，支持在预览中播放、移动、裁剪、切割、删除、
+字幕/模板叠加，并与其它场景一起导出 MP4。结果卡片的「导出」只下载当前数字人
+MP4，Studio 顶部「导出」仍用于整片。Inspector 显示可重生成配置，点
+「修改配置并重新生成」可重新打开卡片。
+
+场景预设只回填人物、音色、台词、画幅，不会切换 Provider。未配置
+LiveTalking 时，卡片默认选中真实 Provider 并显示配置提示、禁用生成，
+不会静默降级成 Mock。`provider: "mock"` 仅在设置
+`XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK=1` 后可用，FFmpeg 会生成确定性的无声占位视频，
+用于验证完整编辑闭环；它**不提供真实口型同步，也不是真实数字人**。接真实人物驱动时配置：
+
+```bash
+export XMEDIA_LIVETALKING_URL=http://127.0.0.1:8610
+export XMEDIA_LIVETALKING_AVATARS='{"presenter-01":"wav2lip256_avatar1","presenter-02":"wav2lip256_avatar2"}'
+python3 tools/hf_studio.py out.html --serve --spec spec.json --port 8120
+```
+
+`XMEDIA_LIVETALKING_AVATARS` 把 Studio 人物 ID 映射到 LiveTalking
+`data/avatars/` 下的目录 ID；上传人物也需先导入 LiveTalking，再用其
+`local-<hash>` ID 配置映射。适配器通过本地 Node/Playwright 建立 WebRTC，
+在 `/offer` 中传入 `avatar`，再调用 `/human`、`/record` 并下载 MP4。
+LiveTalking 的口型模型由服务启动参数 `--model` 固定，不能按会话切换，
+因此 Studio 的 Model 字段在 LiveTalking 模式下只作记录、选择器禁用。
+该路径需要可用的 Chromium/Chrome 与 GPU 环境；真实 LiveTalking 服务和
+模型需单独验收。LiveTalking 框架代码采用 Apache-2.0，但当前使用的开源
+Wav2Lip 模型及其生成结果仅限个人、研究和非商业用途；如需商业发布，须另行
+取得模型商业授权。发布到哔哩哔哩、微信视频号、抖音等平台时仍须遵守
+LiveTalking 要求的口型同步标识/水印；人物肖像、音色、数据集与模型权利
+也需分别获得授权。不能把框架开源等同于生成结果可无条件免费商用。
+
+数字人 spec 复用场景视频字段，只额外保存重生成元数据：
+
+```json
+{
+  "type": "html",
+  "duration": 6,
+  "video": "assets/digital-human/<cache-key>.mp4",
+  "digital_human": {
+    "provider": "livetalking",
+    "avatar_id": "presenter-01",
+    "script": "你好，这是数字人片段。",
+    "voice": "zh-CN-XiaoxiaoNeural",
+    "shape": "9:16",
+    "model": "wav2lip",
+    "job_id": 0,
+    "output": "assets/digital-human/<cache-key>.mp4"
+  }
+}
+```
+
+生成结果按规范化参数哈希缓存在 `assets/digital-human/`；相同人物、台词、
+音色、画幅和模型重复生成会命中缓存。HTTP 接口：
+`GET /api/digital-human/catalog`、`GET /api/digital-human/avatar/<id>`、
+`POST /api/digital-human/upload`、`POST /api/digital-human/jobs`、
+`GET /api/digital-human/jobs/<id>`、`POST /api/digital-human/jobs/insert`。
+Agent 的 `digital_human` 动作使用同一任务 API，不另建渲染管线。
+
+回归：`python3 tests/unit/hf_digital_human_smoke.py`（后端/缓存/spec/预览）、
+`cd tools/web && npm run e2e:digital-human`（真实浏览器生成、定位播放、
+Inspector 与统一导出）。
+
 ### Ask AI 与 Agent 规则引擎
 
 Studio 右下角 `Ask AI`（Ctrl/⌘ + K）打开聊天面板，发一句话 →
 `POST /api/agent` → 服务端 `tools/hf_agent.py` → 写回 spec → 重组 →
 `refresh()` 让预览、时间轴、属性面板同步更新。快捷按钮覆盖片尾卡、竖屏、
-字幕开关、旁白、ASR、导入素材、导出。
+字幕开关、旁白、ASR、导入素材、AI 数字人、导出。
 
 **两种后端**（面板顶栏 `→ agent` / `→ 规则引擎` 切换）：
 
@@ -820,6 +889,10 @@ stdout 严格只输出 JSON-RPC 行，日志走 stderr。
 | POST | `/api/import/undo` | 回滚到上一次导入前的 spec 快照 |
 | GET | `/api/thumbs?path=&n=&w=&h=&s=&d=` | 片段缩略图：按 `s`/`d` 给定的源内窗口均匀抽帧（切割后各段各取各的区间），按窗口哈希缓存 |
 | POST | `/api/agent` | `{message}` → 规则/LLM → spec 变更或管线动作 → 自动重组 |
+| GET | `/api/digital-human/catalog` | 数字人 Provider、人物、音色、画幅与模型目录 |
+| GET | `/api/digital-human/avatar/<id>` · POST `/api/digital-human/upload` | 读取人物图 / 上传人物图 |
+| POST | `/api/digital-human/jobs` · GET `/api/digital-human/jobs/<id>` | 启动异步生成 / 查询进度、产物与时间轴插入状态 |
+| POST | `/api/digital-human/jobs/insert` | `{id, after_index?}` 将已完成片段插入当前项目（幂等） |
 
 ## 与 brag 的对应
 

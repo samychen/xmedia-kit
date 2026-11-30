@@ -31,6 +31,7 @@ import "./panels/export.js";
 import "./bindings.js";
 import "./shortcuts.js";
 import "./agent/ask.js";
+import "./agent/digital-human.js";
 import "./agent/pending.js";
 import "./panels/import.js";
 import "./panels/templates.js";

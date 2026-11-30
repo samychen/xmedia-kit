@@ -36,7 +36,7 @@ import re
 
 ARCS = {
     "launch": {
-        "label": "产品发布（Hook → 亮点 → 证明 → CTA）",
+        "label": "产品发布（钩子 → 亮点 → 证明 → 行动号召）",
         "message_hint": "一句话论点：这个产品给用户什么",
         "frames": [
             {"type": "hook", "persuasion": "counterexample",
@@ -58,7 +58,7 @@ ARCS = {
         ],
     },
     "problem-solution": {
-        "label": "问题-方案（Hook → 问题 → 方案 → 证明 → CTA）",
+        "label": "问题-方案（钩子 → 问题 → 方案 → 证明 → 行动号召）",
         "message_hint": "一句话论点：你如何消灭这个痛点",
         "frames": [
             {"type": "hook", "persuasion": "counterexample",
@@ -84,7 +84,7 @@ ARCS = {
         ],
     },
     "listicle": {
-        "label": "清单体（Hook → 条目×3 → CTA）",
+        "label": "清单体（钩子 → 条目×3 → 行动号召）",
         "message_hint": "一句话论点：这份清单证明什么",
         "frames": [
             {"type": "hook", "persuasion": "numbered enumeration",
@@ -110,7 +110,7 @@ ARCS = {
         ],
     },
     "explainer": {
-        "label": "讲解（What → Why → How → 示例 → CTA）",
+        "label": "讲解（是什么 → 为什么 → 怎么做 → 示例 → 行动号召）",
         "message_hint": "一句话论点：讲清楚什么",
         "frames": [
             {"type": "hook", "persuasion": "counterexample",
@@ -136,7 +136,7 @@ ARCS = {
         ],
     },
     "comparison": {
-        "label": "对比（Hook → 之前 → 之后 → 证明 → CTA）",
+        "label": "对比（钩子 → 之前 → 之后 → 证明 → 行动号召）",
         "message_hint": "一句话论点：对比之后你选什么",
         "frames": [
             {"type": "hook", "persuasion": "before/after",
