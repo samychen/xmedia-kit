@@ -79,6 +79,22 @@
             "minimum": 0,
             "description": "从源视频的该秒开始取帧；切割接缝按此累加（splitSceneData 同款语义）。"
           },
+          "digital_human": {
+            "type": "object",
+            "description": "AI 数字人片段的重生成元数据；画面统一使用 scenes[].video。",
+            "properties": {
+              "provider": { "enum": ["mock", "livetalking"] },
+              "avatar_id": { "type": "string" },
+              "livetalking_avatar": { "type": "string" },
+              "script": { "type": "string", "maxLength": 1200 },
+              "voice": { "type": "string" },
+              "model": { "type": "string" },
+              "shape": { "enum": ["portrait", "circle", "wide"] },
+              "job_id": { "type": "integer", "minimum": 0 },
+              "output": { "type": "string" }
+            },
+            "additionalProperties": true
+          },
           "src": { "type": "string", "description": "Lottie 本地 JSON 路径。" },
           "speed": { "type": "number", "minimum": 0.1, "maximum": 4, "default": 1 },
           "loop": { "type": "boolean", "default": true },

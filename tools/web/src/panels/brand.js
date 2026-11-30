@@ -13,9 +13,9 @@ function deleteBrandKit(b) {
   var name = (b && b.name) || (b && b._id) || "";
   var id = (b && b._id) || name;
   if (!id) return;
-  if (!confirm("删除品牌 kit「" + name + "」？logo/截图等文件一并删除。")) return;
+  if (!confirm("删除品牌套件「" + name + "」？徽标/截图等文件一并删除。")) return;
   api("/api/brand/delete", { name: id }).then(function () {
-    log("品牌 kit 已删除：" + name, "ok");
+    log("品牌套件已删除：" + name, "ok");
     brandMainClose();
     refreshBrandChip();
     brandRender();
@@ -27,11 +27,11 @@ function deleteBrandKit(b) {
 export function brandRender() {
   var view = $("brand-view");
   if (!view) return;
-  view.innerHTML = '<div class="sb-empty">加载品牌 kits…</div>';
+  view.innerHTML = '<div class="sb-empty">正在加载品牌套件…</div>';
   api("/api/brands").then(function (r) {
     renderList(view, r.brands || []);
   }).catch(function (e) {
-    view.innerHTML = '<div class="sb-empty">品牌清单加载失败：' +
+    view.innerHTML = '<div class="sb-empty">品牌列表加载失败：' +
         escHtml(e.message) + "</div>";
   });
 }
@@ -45,15 +45,15 @@ function renderList(view, kits) {
   var input = document.createElement("input");
   input.id = "brand-url"; input.type = "url";
   input.placeholder = "https://www.bilibili.com";
-  input.setAttribute("aria-label", "网站 URL");
+  input.setAttribute("aria-label", "网站网址");
   var go = document.createElement("button");
   go.className = "btn brand-scan-go"; go.type = "button";
-  go.textContent = "扫描生成 kit";
+  go.textContent = "扫描生成套件";
   go.onclick = function () {
     var url = (input.value || "").trim();
     if (!url || go.disabled) return;
     go.disabled = true; input.disabled = true;
-    go.textContent = "扫描中…（抓页面/字体/logo）";
+    go.textContent = "扫描中…（抓取页面/字体/徽标）";
     api("/api/brand/scan", { url: url }).then(function (r) {
       log("品牌「" + r.name + "」已生成（" +
           ((r.brand || {}).palette || []).length + " 色）", "ok");
@@ -61,7 +61,7 @@ function renderList(view, kits) {
       brandRender();
     }).catch(function (e) {
       go.disabled = false; input.disabled = false;
-      go.textContent = "扫描生成 kit";
+      go.textContent = "扫描生成套件";
       log("扫描失败：" + e.message, "err");
     });
   };
@@ -75,7 +75,7 @@ function renderList(view, kits) {
   if (!kits.length) {
     var empty = document.createElement("div");
     empty.className = "sb-empty";
-    empty.textContent = "还没有品牌 kit——上面贴个网址扫一个";
+    empty.textContent = "还没有品牌套件——上方输入网址即可扫描生成";
     grid.appendChild(empty);
   }
   kits.forEach(function (b) {
@@ -92,7 +92,7 @@ function renderList(view, kits) {
       '<span class="brand-name">' + escHtml(b.name || "") + "</span>" +
       (b._default ? '<span class="brand-def">默认</span>' : "") +
       '<span class="sp"></span>' +
-      '<button class="brand-card-del" type="button" title="删除此品牌 kit" aria-label="删除 ' +
+      '<button class="brand-card-del" type="button" title="删除此品牌套件" aria-label="删除 ' +
       escHtml(b.name || "") + '">×</button>' +
       "</div>" +
       (b.logo_image ? '<img class="brand-logo" src="/api/brand-logo/' +
@@ -137,7 +137,7 @@ function renderDetail(view, b) {
   head.className = "brand-detail-head";
   var back = document.createElement("button");
   back.className = "btn brand-back"; back.type = "button";
-  back.textContent = "← 所有 kits";
+  back.textContent = "← 所有套件";
   back.onclick = function () { brandRender(); };
   var title = document.createElement("div");
   title.className = "brand-detail-title";
@@ -201,16 +201,16 @@ function renderDetail(view, b) {
   var filesN = (b._files || []).length;
   var rulesN = (b.rules_txt || []).length + (b.sources || []).length;
   var navDefs = [
-    ["sec-logos", "01", "Logos", (b.logos || []).length || (b.logo_image ? 1 : 0)],
-    ["sec-colors", "02", "Colors", kitColorsLen(b)],
-    ["sec-styles", "03", "Text styles", (b.text_styles || []).length],
-    ["sec-bgs", "04", "Backgrounds", (b.backgrounds || []).length],
-    ["sec-shapes", "05", "Shapes & spacing",
+    ["sec-logos", "01", "徽标", (b.logos || []).length || (b.logo_image ? 1 : 0)],
+    ["sec-colors", "02", "颜色", kitColorsLen(b)],
+    ["sec-styles", "03", "文字样式", (b.text_styles || []).length],
+    ["sec-bgs", "04", "背景", (b.backgrounds || []).length],
+    ["sec-shapes", "05", "形状与间距",
      ((b.shapes || {}).radii || []).length + ((b.shapes || {}).gaps || []).length],
-    ["sec-comps", "06", "Components", (b.components || []).length],
-    ["sec-shots", "07", "Screenshots", b.screenshot ? 1 : 0],
-    ["sec-files", "08", "Files", filesN],
-    ["sec-rules", "09", "Rules & sources", rulesN]
+    ["sec-comps", "06", "组件", (b.components || []).length],
+    ["sec-shots", "07", "截图", b.screenshot ? 1 : 0],
+    ["sec-files", "08", "文件", filesN],
+    ["sec-rules", "09", "规则与来源", rulesN]
   ];
   var nav = document.createElement("div");
   nav.className = "brand-nav";
@@ -231,13 +231,13 @@ function renderDetail(view, b) {
      v1 palette 纯色块兜底 */
   var kitColors = (b.colors || []).length ? b.colors :
       colors.map(function (c) { return { hex: c, role: "", var: "" }; });
-  view.appendChild(sectionTitle("Colors " + kitColors.length));
+  view.appendChild(sectionTitle("颜色 " + kitColors.length));
   var sw = document.createElement("div");
   sw.className = "brand-colors";
   sw.innerHTML = kitColors.map(function (c) {
     return '<div class="brand-color"><i style="background:' +
         escHtml(c.hex) + '"></i>' +
-        (c.role ? '<em class="brand-role">' + escHtml(c.role) + "</em>" : "") +
+        (c.role ? '<em class="brand-role">' + escHtml(brandRoleLabel(c.role) || c.role) + "</em>" : "") +
         "<code>" + escHtml(c.hex) +
         (c.var ? ' <u title="' + escHtml(c.var) + '">' +
             escHtml(c.var) + "</u>" : "") + "</code></div>";
@@ -246,13 +246,13 @@ function renderDetail(view, b) {
 
   /* Text styles：字号×字重组合（扫到的真实排版体系） */
   if ((b.text_styles || []).length) {
-    view.appendChild(sectionTitle("Text styles " + b.text_styles.length, "sec-styles"));
+    view.appendChild(sectionTitle("文字样式 " + b.text_styles.length, "sec-styles"));
     var tx = document.createElement("div");
     tx.className = "brand-fonts";
     tx.innerHTML = b.text_styles.map(function (t) {
       return '<div class="brand-font"><span style="font-size:' +
           Math.min(t.size, 22) + 'px;font-weight:' + t.weight + '">' +
-          escHtml("标题 Style " + t.size) + "</span><code>" +
+          escHtml("标题样式 " + t.size) + "</span><code>" +
           t.size + "px · " + t.weight + "</code></div>";
     }).join("");
     view.appendChild(tx);
@@ -260,7 +260,7 @@ function renderDetail(view, b) {
 
   /* Backgrounds：大面积背景色（页面/表面） */
   if ((b.backgrounds || []).length) {
-    view.appendChild(sectionTitle("Backgrounds " + b.backgrounds.length, "sec-bgs"));
+    view.appendChild(sectionTitle("背景 " + b.backgrounds.length, "sec-bgs"));
     var bgs = document.createElement("div");
     bgs.className = "brand-colors";
     bgs.innerHTML = b.backgrounds.map(function (g) {
@@ -274,7 +274,7 @@ function renderDetail(view, b) {
   /* Shapes and spacing：圆角/间距（扫到的真实形状体系） */
   if ((b.shapes || {}).radii && b.shapes.radii.length) {
     var radii = b.shapes.radii.concat(b.shapes.gaps || []);
-    view.appendChild(sectionTitle("Shapes & spacing " + radii.length, "sec-shapes"));
+    view.appendChild(sectionTitle("形状与间距 " + radii.length, "sec-shapes"));
     var sh = document.createElement("div");
     sh.className = "brand-shapes";
     sh.innerHTML = radii.map(function (s) {
@@ -291,12 +291,12 @@ function renderDetail(view, b) {
 
   /* Components：扫到的真实组件样式（.btn/.card 类规则） */
   if ((b.components || []).length) {
-    view.appendChild(sectionTitle("Components " + b.components.length, "sec-comps"));
+    view.appendChild(sectionTitle("组件 " + b.components.length, "sec-comps"));
     var comps = document.createElement("div");
     comps.className = "brand-comps";
     comps.innerHTML = b.components.map(function (c) {
       return '<div class="bcomp"><span class="bcomp-tag">' +
-          escHtml(c.kind) + '</span><div class="bcomp-stage">' +
+          escHtml(brandKindLabel(c.kind) || c.kind) + '</span><div class="bcomp-stage">' +
           '<span style="background:' + escHtml(c.bg || "transparent") +
           ";color:" + escHtml(c.color || "inherit") +
           ";border-radius:" + escHtml(c.radius || "4px") +
@@ -308,23 +308,23 @@ function renderDetail(view, b) {
 
   /* Screenshots：网页首屏视觉证据（scan 时 html_bake 烘的截图） */
   if (b.screenshot) {
-    view.appendChild(sectionTitle("Screenshots 1"));
+    view.appendChild(sectionTitle("截图 1"));
     var sh2 = document.createElement("div");
     sh2.className = "brand-shots";
     sh2.innerHTML = '<img src="/api/brand-shot/' + encodeURIComponent(name) +
-        '" alt="home screenshot">';
+        '" alt="网站首页截图">';
     view.appendChild(sh2);
   }
 
   /* Logos 集合（og:image / touch icon / favicon；本地下载的排前） */
   if (b.logo_image || (b.logos || []).length) {
-    view.appendChild(sectionTitle("Logos " +
+    view.appendChild(sectionTitle("徽标 " +
         ((b.logos || []).length || 1), "sec-logos"));
     var lgx = document.createElement("div");
     lgx.className = "brand-logos";
     lgx.innerHTML = (b.logo_image
         ? '<img class="local" src="/api/brand-logo/' +
-          encodeURIComponent(name) + '" alt="logo">' : "") +
+          encodeURIComponent(name) + '" alt="品牌徽标">' : "") +
         (b.logos || []).map(function (u) {
           return '<img src="' + escHtml(u) +
               '" alt="" onerror="this.style.display=\'none\'">';
@@ -334,13 +334,13 @@ function renderDetail(view, b) {
 
   /* Fonts：字体族示例（与 Text styles 的字号×字重组合互补） */
   if (fonts.length) {
-    view.appendChild(sectionTitle("Fonts " + fonts.length));
+    view.appendChild(sectionTitle("字体 " + fonts.length));
     var fx = document.createElement("div");
     fx.className = "brand-fonts";
     fx.innerHTML = fonts.map(function (f) {
       return '<div class="brand-font"><span style="font-family:' +
           escHtml(String(f).replace(/"/g, "")) +
-          ',sans-serif">Aa 品牌 Brand</span><code>' +
+          ',sans-serif">Aa 品牌示例</span><code>' +
           escHtml(f) + "</code></div>";
     }).join("");
     view.appendChild(fx);
@@ -348,28 +348,28 @@ function renderDetail(view, b) {
 
   /* 组件预览卡（Title card / Lower third / Caption / End card）：
      用品牌色直接渲染的示例——真实模板在 compose 阶段消费同一批色。 */
-  view.appendChild(sectionTitle("Components"));
+  view.appendChild(sectionTitle("组件"));
   var prim = colors[0] || "#1d3557";
   var cards = document.createElement("div");
   cards.className = "brand-comps";
   cards.innerHTML =
-    '<div class="bcomp"><span class="bcomp-tag">Title card</span>' +
+    '<div class="bcomp"><span class="bcomp-tag">标题卡</span>' +
     '<div class="bcomp-stage" style="background:' + escHtml(bg || "#101018") + '">' +
     '<div style="color:' + escHtml(ink || "#fff") + ';font-size:15px;' +
     'font-weight:700">标题在这里</div>' +
     '<i style="display:block;width:56%;height:3px;margin-top:6px;' +
     'background:' + escHtml(prim) + '"></i></div></div>' +
-    '<div class="bcomp"><span class="bcomp-tag">Lower third</span>' +
+    '<div class="bcomp"><span class="bcomp-tag">人物信息条</span>' +
     '<div class="bcomp-stage" style="background:' + escHtml(bg || "#101018") + '">' +
     '<span style="background:' + escHtml(prim) + ';color:' +
     escHtml(ink || "#fff") + ';padding:3px 8px;font-size:11px;' +
     'font-weight:700">名字 · 职务</span></div></div>' +
-    '<div class="bcomp"><span class="bcomp-tag">Caption</span>' +
+    '<div class="bcomp"><span class="bcomp-tag">字幕</span>' +
     '<div class="bcomp-stage" style="background:' + escHtml(bg || "#101018") + '">' +
     '<span style="background:rgba(0,0,0,.65);color:#fff;padding:3px 8px;' +
-    'font-size:11px">字幕 · Made in <b style="color:' + escHtml(prim) +
+    'font-size:11px">字幕 · 使用<b style="color:' + escHtml(prim) +
     '">你的颜色</b></span></div></div>' +
-    '<div class="bcomp"><span class="bcomp-tag">End card</span>' +
+    '<div class="bcomp"><span class="bcomp-tag">片尾卡</span>' +
     '<div class="bcomp-stage" style="background:' + escHtml(bg || "#101018") + '">' +
     '<div style="color:' + escHtml(ink || "#fff") + ';font-size:13px;' +
     'font-weight:700">' + escHtml(b.logo_text || name) + "</div>" +
@@ -381,7 +381,7 @@ function renderDetail(view, b) {
 
   /* Files：kit 专属落盘文件清单（HF Files 分类） */
   if ((b._files || []).length) {
-    view.appendChild(sectionTitle("Files " + b._files.length, "sec-files"));
+    view.appendChild(sectionTitle("文件 " + b._files.length, "sec-files"));
     var fl = document.createElement("div");
     fl.className = "brand-ctx";
     fl.innerHTML = b._files.map(function (f) {
@@ -393,7 +393,7 @@ function renderDetail(view, b) {
 
   /* Rules and sources：自动规则 + 抓取来源（HF Rules 分类） */
   if ((b.rules_txt || []).length || (b.sources || []).length) {
-    view.appendChild(sectionTitle("Rules & sources", "sec-rules"));
+    view.appendChild(sectionTitle("规则与来源", "sec-rules"));
     var rl = document.createElement("div");
     rl.className = "brand-rules";
     rl.innerHTML = (b.rules_txt || []).map(function (r) {
@@ -408,20 +408,20 @@ function renderDetail(view, b) {
 
   /* Context：其余字段一行表 + capture 证据行（HF 的
      "Read from bilibili.com · 10 colors · 5 text styles · 54 files"） */
-  view.appendChild(sectionTitle("Context"));
+  view.appendChild(sectionTitle("上下文"));
   var ctx = document.createElement("div");
   ctx.className = "brand-ctx";
   var cap = b.capture || {};
   ctx.innerHTML =
     (cap.stylesheets || cap.css_vars
         ? '<div class="brand-capture">从 ' + escHtml(host || "本地文件") +
-          " 抓取：样式表 " + escHtml(cap.stylesheets || 0) + " · CSS 变量 " +
+          " 采集：样式表 " + escHtml(cap.stylesheets || 0) + " · 样式变量 " +
           escHtml(cap.css_vars || 0) + " · 见过颜色 " +
           escHtml(cap.colors_seen || 0) + " · " +
           escHtml(cap.at || "") + "</div>" : "") +
     "<div><span>背景</span><code>" + escHtml(bg || "继承") + "</code></div>" +
     "<div><span>文字色</span><code>" + escHtml(ink || "继承") + "</code></div>" +
-    "<div><span>音色</span><code>" + escHtml(b.voice || "默认") + "</code></div>" +
+    "<div><span>语气</span><code>" + escHtml(b.voice || "默认") + "</code></div>" +
     (b.outro_text ? "<div><span>片尾文案</span><code>" +
         escHtml(b.outro_text) + "</code></div>" : "");
   view.appendChild(ctx);
@@ -479,13 +479,14 @@ function brandMainRender() {
     '" alt="" onerror="this.style.display=\'none\'">' : "";
   head.innerHTML = logo +
     '<div class="bm-id"><div class="bm-name">' + escHtml(name) + "</div>" +
-    '<div class="bm-src">From ' +
+    '<div class="bm-src">来自 ' +
     escHtml(String(b.source_url || "").replace(/^https?:\/\//, "")) +
-    " · " + escHtml((b.capture || {}).engine || "brandkit-v2") +
+    " · " + escHtml(brandEngineLabel((b.capture || {}).engine || "brandkit-v2") ||
+      (b.capture || {}).engine || "brandkit-v2") +
     "</div></div>" +
     '<div class="sp"></div>' +
     '<button class="btn acc bm-make-vid" type="button" title="根据该品牌与网站文案直接生成发布视频">✨ 用此站点生成视频</button>' +
-    '<button class="bm-del" type="button" title="删除此品牌 kit">删除 kit</button>';
+    '<button class="bm-del" type="button" title="删除此品牌套件">删除套件</button>';
   var makeVidBtn = head.querySelector(".bm-make-vid");
   if (makeVidBtn) makeVidBtn.onclick = function () {
     makeVidBtn.disabled = true;
@@ -534,7 +535,7 @@ function saveBrandEdit(b, patch, okMsg) {
   if (!id) return Promise.resolve();
   return api("/api/brand/update", Object.assign({ name: id }, patch))
     .then(function () {
-      log(okMsg || "品牌 kit 已更新", "ok");
+      log(okMsg || "品牌套件已更新", "ok");
       refreshBrandChip();
       return api("/api/brands").then(function (listRes) {
         var kits = listRes.brands || [];
@@ -552,16 +553,16 @@ function saveBrandEdit(b, patch, okMsg) {
 function navDefsFor(b) {
   var surfs = (b.product_surfaces || []).length || (b.screenshot ? 1 : 0);
   return [
-    ["sec-logos", "01", "Logos", (b.logos || []).length || (b.logo_image ? 1 : 0)],
-    ["sec-colors", "02", "Colors", kitColorsLen(b)],
-    ["sec-styles", "03", "Text styles", (b.text_styles || []).length],
-    ["sec-bgs", "04", "Backgrounds", (b.backgrounds || []).length],
-    ["sec-shapes", "05", "Shapes & spacing",
+    ["sec-logos", "01", "徽标", (b.logos || []).length || (b.logo_image ? 1 : 0)],
+    ["sec-colors", "02", "颜色", kitColorsLen(b)],
+    ["sec-styles", "03", "文字样式", (b.text_styles || []).length],
+    ["sec-bgs", "04", "背景", (b.backgrounds || []).length],
+    ["sec-shapes", "05", "形状与间距",
      ((b.shapes || {}).radii || []).length + ((b.shapes || {}).gaps || []).length],
-    ["sec-comps", "06", "Components", (b.components || []).length],
-    ["sec-shots", "07", "Surfaces & shots", surfs],
-    ["sec-files", "08", "Files & context", (b._files || []).length],
-    ["sec-rules", "09", "Voice & rules",
+    ["sec-comps", "06", "组件", (b.components || []).length],
+    ["sec-shots", "07", "界面与截图", surfs],
+    ["sec-files", "08", "文件与上下文", (b._files || []).length],
+    ["sec-rules", "09", "语气与规则",
      (b.rules_txt || []).length + (b.sources || []).length]
   ];
 }
@@ -579,7 +580,7 @@ function renderKitSection(box, b, sec) {
     var upLogo = document.createElement("input");
     upLogo.type = "file"; upLogo.accept = "image/*"; upLogo.style.display = "none";
     var upBtn = mk("button", "btn"); upBtn.type = "button";
-    upBtn.textContent = "+ 上传替换 Logo";
+    upBtn.textContent = "+ 上传替换徽标";
     upBtn.onclick = function () { upLogo.click(); };
     upLogo.onchange = function () {
       var f = upLogo.files && upLogo.files[0];
@@ -587,7 +588,7 @@ function renderKitSection(box, b, sec) {
       var rd = new FileReader();
       rd.onload = function () {
         saveBrandEdit(b, { upload_logo: { filename: f.name, data_url: String(rd.result || "") } },
-                      "已更新品牌 Logo");
+                      "已更新品牌徽标");
       };
       rd.readAsDataURL(f);
     };
@@ -597,7 +598,8 @@ function renderKitSection(box, b, sec) {
       var ml = mk("div", "bm-mark-list");
       (b.logo_marks || []).forEach(function (m) {
         var pill = mk("span", "bm-mark-pill");
-        pill.textContent = (m.kind || "mark") + " · " + (m.label || "Logo");
+        pill.textContent = (brandKindLabel(m.kind || "mark") || m.kind || "标记（mark）") +
+          " · " + (m.label || "徽标");
         ml.appendChild(pill);
       });
       box.appendChild(ml);
@@ -606,7 +608,7 @@ function renderKitSection(box, b, sec) {
     if (b.logo_image) {
       var mainImg = document.createElement("img");
       mainImg.src = "/api/brand-logo/" + encodeURIComponent(id) + "?t=" + Date.now();
-      mainImg.alt = "logo";
+      mainImg.alt = "品牌徽标";
       holder.appendChild(mainImg);
     }
     (b.logos || []).forEach(function (u) {
@@ -617,7 +619,7 @@ function renderKitSection(box, b, sec) {
     });
     if (holder.children.length) box.appendChild(holder);
     else {
-      var em = mk("div", "sb-empty"); em.textContent = "无 logo——点上方上传";
+      var em = mk("div", "sb-empty"); em.textContent = "无徽标——点击上方上传";
       box.appendChild(em);
     }
     return;
@@ -627,11 +629,11 @@ function renderKitSection(box, b, sec) {
     var cPick = document.createElement("input");
     cPick.type = "color"; cPick.value = "#00aeec";
     var rSel = document.createElement("select");
-    rSel.innerHTML = '<option value="primary">primary（主色）</option>' +
-      '<option value="accent">accent（强调色）</option>' +
-      '<option value="secondary">secondary（辅色）</option>' +
-      '<option value="background">background（背景）</option>' +
-      '<option value="ink">ink（文字）</option><option value="">无角色</option>';
+    rSel.innerHTML = '<option value="primary">主色（primary）</option>' +
+      '<option value="accent">强调色（accent）</option>' +
+      '<option value="secondary">辅色（secondary）</option>' +
+      '<option value="background">背景（background）</option>' +
+      '<option value="ink">文字（ink）</option><option value="">无角色</option>';
     var addCol = mk("button", "btn acc"); addCol.type = "button";
     addCol.textContent = "+ 添加颜色";
     addCol.onclick = function () {
@@ -655,7 +657,7 @@ function renderKitSection(box, b, sec) {
       var sel = mk("select", "bm-role-sel");
       roles.forEach(function (rl) {
         var op = document.createElement("option");
-        op.value = rl; op.textContent = rl || "未分配角色";
+        op.value = rl; op.textContent = brandRoleLabel(rl) || "未分配角色";
         sel.appendChild(op);
       });
       sel.value = roles.includes(c.role || "") ? (c.role || "") : "";
@@ -692,14 +694,14 @@ function renderKitSection(box, b, sec) {
 
     var tBar = mk("div", "bm-toolbar");
     var rRole = document.createElement("select");
-    rRole.innerHTML = '<option value="display">display（主标题）</option>' +
-      '<option value="h1">h1（大标题）</option><option value="heading">heading（小标题）</option>' +
-      '<option value="body">body（正文）</option><option value="label">label（标签）</option>';
+    rRole.innerHTML = '<option value="display">展示标题（display）</option>' +
+      '<option value="h1">一级标题（h1）</option><option value="heading">小标题（heading）</option>' +
+      '<option value="body">正文（body）</option><option value="label">标签（label）</option>';
     var rFam = document.createElement("input");
     rFam.type = "text"; rFam.placeholder = "字体族，如 PingFang SC";
     rFam.value = (b.fonts && b.fonts[0]) || "";
     var rSz = document.createElement("input");
-    rSz.type = "number"; rSz.value = "32"; rSz.style.width = "64px"; rSz.title = "字号(px)";
+    rSz.type = "number"; rSz.value = "32"; rSz.style.width = "64px"; rSz.title = "字号（px）";
     var rWt = document.createElement("input");
     rWt.type = "number"; rWt.value = "700"; rWt.step = "100"; rWt.style.width = "68px"; rWt.title = "字重";
     var addTsBtn = mk("button", "btn acc"); addTsBtn.type = "button";
@@ -709,14 +711,14 @@ function renderKitSection(box, b, sec) {
       curTs.unshift({
         role: rRole.value, font_family: rFam.value.trim(),
         size: parseInt(rSz.value, 10) || 24, weight: parseInt(rWt.value, 10) || 600,
-        line_height: 1.35, sample: "Brand Typography 品牌排版示例",
+        line_height: 1.35, sample: "品牌排版示例",
       });
       saveBrandEdit(b, { text_styles: curTs }, "已添加排版样式");
     };
     var upFont = document.createElement("input");
     upFont.type = "file"; upFont.accept = ".woff2,.woff,.ttf,.otf"; upFont.style.display = "none";
     var upFontBtn = mk("button", "btn"); upFontBtn.type = "button";
-    upFontBtn.textContent = "+ 上传字体文件 (.woff2/.ttf)";
+    upFontBtn.textContent = "+ 上传字体文件（.woff2/.ttf）";
     upFontBtn.onclick = function () { upFont.click(); };
     upFont.onchange = function () {
       var f = upFont.files && upFont.files[0];
@@ -748,10 +750,11 @@ function renderKitSection(box, b, sec) {
       var fam = f.font_family || (b.fonts && b.fonts[0]) || "inherit";
       var roleTag = f.role || (f.size >= 24 ? "heading" : "body");
       var lhs = f.line_height ? " · 行高 " + f.line_height : "";
-      var smp = f.sample || (roleTag === "display" ? (b.logo_text || name) : "让每一帧构图都有质感 · Typography");
+      var smp = f.sample || (roleTag === "display" ? (b.logo_text || name) : "让每一帧构图都有质感 · 排版示例");
       var preview = document.createElement("div");
       preview.className = "bm-ts-main";
-      preview.innerHTML = '<div class="bm-ts-meta"><em class="bm-role-pill">' + escHtml(roleTag) +
+      preview.innerHTML = '<div class="bm-ts-meta"><em class="bm-role-pill">' +
+        escHtml(brandRoleLabel(roleTag) || roleTag) +
         "</em><code>" + escHtml(fam) + " · " + f.size + "px · " + f.weight + escHtml(lhs) +
         "</code></div>" +
         '<div class="bm-ts-sample" style="font-family:\'' + escHtml(fam) + '\', sans-serif;font-size:' +
@@ -802,9 +805,9 @@ function renderKitSection(box, b, sec) {
   if (sec === "sec-comps") {
     var cBar = mk("div", "bm-toolbar");
     var cKind = document.createElement("select");
-    cKind.innerHTML = '<option value="button">button（按钮）</option>' +
-      '<option value="card">card（卡片）</option><option value="tag">tag（标签）</option>' +
-      '<option value="input">input（输入框）</option>';
+    cKind.innerHTML = '<option value="button">按钮（button）</option>' +
+      '<option value="card">卡片（card）</option><option value="tag">标签（tag）</option>' +
+      '<option value="input">输入框（input）</option>';
     var cLbl = document.createElement("input");
     cLbl.type = "text"; cLbl.placeholder = "示例文案，如 立即投稿"; cLbl.style.width = "130px";
     var cBg = document.createElement("input");
@@ -841,7 +844,7 @@ function renderKitSection(box, b, sec) {
     comps.forEach(function (c, idx) {
       var card = mk("div", "bcomp");
       var top = mk("div", "bm-comp-head");
-      top.innerHTML = '<span class="bcomp-tag">' + escHtml(c.kind) +
+      top.innerHTML = '<span class="bcomp-tag">' + escHtml(brandKindLabel(c.kind) || c.kind) +
         "</span><code>" + escHtml((c.selector || "").split(" ").pop()) + "</code>";
       var rm = mk("button", "bm-col-del"); rm.type = "button"; rm.textContent = "×";
       rm.onclick = function () {
@@ -876,7 +879,7 @@ function renderKitSection(box, b, sec) {
     var sumHtml = (sum.hero_title || sum.description) ? (
       '<div class="brand-ctx" style="margin-bottom:12px">' +
       (sum.hero_title ? "<div><span>站点大标题</span><b>" + escHtml(sum.hero_title) + "</b></div>" : "") +
-      (sum.hero_subtitle ? "<div><span>副标题/简介</span><code>" + escHtml(sum.hero_subtitle) + "</code></div>" : "") +
+      (sum.hero_subtitle ? "<div><span>副标题或简介</span><code>" + escHtml(sum.hero_subtitle) + "</code></div>" : "") +
       ((sum.bullets || []).length ? "<div><span>要点提取</span><code>" + escHtml(sum.bullets.join(" / ")) + "</code></div>" : "") +
       "</div>"
     ) : "";
@@ -919,7 +922,7 @@ function renderKitSection(box, b, sec) {
         var im = document.createElement("img");
         im.src = "/api/brand-shot/" + encodeURIComponent(id) +
           "?file=" + encodeURIComponent(sf.path || "");
-        im.alt = sf.label || "surface";
+        im.alt = sf.label || "产品界面";
         card.appendChild(im);
         var meta = mk("div", "bm-shot-meta");
         var span = document.createElement("span");
@@ -947,7 +950,7 @@ function renderKitSection(box, b, sec) {
     upCtx.type = "file"; upCtx.accept = ".md,.txt,.json,.csv,.yaml,.yml,.pdf";
     upCtx.style.display = "none";
     var upCtxBtn = mk("button", "btn acc"); upCtxBtn.type = "button";
-    upCtxBtn.textContent = "+ 上传品牌文档 (.md/.txt/.json/.pdf)";
+    upCtxBtn.textContent = "+ 上传品牌文档（.md/.txt/.json/.pdf）";
     upCtxBtn.onclick = function () { upCtx.click(); };
     upCtx.onchange = function () {
       var f = upCtx.files && upCtx.files[0];
@@ -967,7 +970,7 @@ function renderKitSection(box, b, sec) {
     var upAud = document.createElement("input");
     upAud.type = "file"; upAud.accept = ".mp3,.wav,.m4a,.aac,.ogg"; upAud.style.display = "none";
     var upAudBtn = mk("button", "btn"); upAudBtn.type = "button";
-    upAudBtn.textContent = "+ 上传品牌音效/BGM";
+    upAudBtn.textContent = "+ 上传品牌音效或背景音乐";
     upAudBtn.onclick = function () { upAud.click(); };
     upAud.onchange = function () {
       var f = upAud.files && upAud.files[0];
@@ -989,7 +992,7 @@ function renderKitSection(box, b, sec) {
       wrap = mk("div", "bm-voice-form bm-note-draft");
       wrap.innerHTML = '<div class="bm-vf-row">' +
         '<div class="bm-vf-field"><span>文件名</span><input id="bm-cf-name" value="brand-guide.md"></div>' +
-        '<div class="bm-vf-field"><span>内容正文（将注入 AI 上下文）</span><textarea id="bm-cf-body" rows="3" placeholder="输入品牌禁止项、产品卖点或口播禁忌…"></textarea></div></div>' +
+        '<div class="bm-vf-field"><span>正文内容（将注入人工智能上下文）</span><textarea id="bm-cf-body" rows="3" placeholder="输入品牌禁止项、产品卖点或口播禁忌…"></textarea></div></div>' +
         '<div class="bm-toolbar" style="margin:0"><button class="btn acc" id="bm-cf-save" type="button">保存文档</button></div>';
       fBar.insertAdjacentElement("afterend", wrap);
       wrap.querySelector("#bm-cf-save").onclick = function () {
@@ -1004,7 +1007,7 @@ function renderKitSection(box, b, sec) {
     fBar.appendChild(upAud); fBar.appendChild(upAudBtn);
     box.appendChild(fBar);
 
-    var ctxSec = mk("div", "brand-sec"); ctxSec.textContent = "Context Docs（品牌上下文文档）";
+    var ctxSec = mk("div", "brand-sec"); ctxSec.textContent = "品牌上下文文档";
     box.appendChild(ctxSec);
     var ctxBox = mk("div", "bm-file-group");
     if (!(b.context_files || []).length) {
@@ -1035,11 +1038,12 @@ function renderKitSection(box, b, sec) {
     box.appendChild(docPreview);
 
     if ((b.audio_files || []).length) {
-      var audSec = mk("div", "brand-sec"); audSec.textContent = "Audio Marks（品牌音频）";
+      var audSec = mk("div", "brand-sec"); audSec.textContent = "品牌音频标识";
       box.appendChild(audSec);
       (b.audio_files || []).forEach(function (af) {
         var ar = mk("div", "bm-file-row");
-        ar.innerHTML = "<span>🔊 " + escHtml(af.name) + " (" + escHtml(af.kind || "audio") + ")</span>" +
+        ar.innerHTML = "<span>🔊 " + escHtml(af.name) + "（" +
+          escHtml(brandAudioKindLabel(af.kind || "audio") || af.kind || "audio") + "）</span>" +
           '<audio controls src="/api/brand-file/' + encodeURIComponent(id) +
           "?raw=1&path=" + encodeURIComponent(af.path || "") + '" style="height:26px"></audio>';
         var rm = mk("button", "bm-col-del"); rm.type = "button"; rm.textContent = "×";
@@ -1049,7 +1053,7 @@ function renderKitSection(box, b, sec) {
       });
     }
 
-    var rawSec = mk("div", "brand-sec"); rawSec.textContent = "Media & Generated Assets（生成与媒体资产）";
+    var rawSec = mk("div", "brand-sec"); rawSec.textContent = "媒体与生成资产";
     box.appendChild(rawSec);
     var fList = mk("div", "brand-ctx");
     (b._files || []).forEach(function (f) {
@@ -1068,24 +1072,24 @@ function renderKitSection(box, b, sec) {
     var dontsArr = rObj.donts || [];
     var form = mk("div", "bm-voice-form");
     form.innerHTML =
-      '<div class="bm-vf-field"><span>品牌简介 Description</span>' +
+      '<div class="bm-vf-field"><span>品牌简介</span>' +
       '<input id="bm-v-desc" value="' + escHtml(b.description || "") + '"></div>' +
       '<div class="bm-vf-row">' +
-      '<div class="bm-vf-field"><span>表达语调 Tone</span>' +
+      '<div class="bm-vf-field"><span>品牌语调</span>' +
       '<input id="bm-v-tone" value="' + escHtml(vObj.tone || "") + '"></div>' +
-      '<div class="bm-vf-field"><span>核心标语 Tagline</span>' +
+      '<div class="bm-vf-field"><span>核心标语</span>' +
       '<input id="bm-v-tag" value="' + escHtml(vObj.tagline || "") + '"></div></div>' +
       '<div class="bm-vf-row">' +
-      '<div class="bm-vf-field"><span>推荐用词 Say（每行一条）</span>' +
+      '<div class="bm-vf-field"><span>推荐用词（每行一条）</span>' +
       '<textarea id="bm-v-say" rows="3">' + escHtml((vObj.say || []).join("\n")) + "</textarea></div>" +
-      '<div class="bm-vf-field"><span>避用表达 Never Say（每行一条）</span>' +
+      '<div class="bm-vf-field"><span>避用表达（每行一条）</span>' +
       '<textarea id="bm-v-never" rows="3">' + escHtml((vObj.never_say || []).join("\n")) + "</textarea></div></div>" +
       '<div class="bm-vf-row">' +
-      '<div class="bm-vf-field"><span>规则 Do\'s（每行一条）</span>' +
+      '<div class="bm-vf-field"><span>规则：推荐做法（每行一条）</span>' +
       '<textarea id="bm-v-dos" rows="3">' + escHtml(dosArr.join("\n")) + "</textarea></div>" +
-      '<div class="bm-vf-field"><span>禁忌 Don\'ts（每行一条）</span>' +
+      '<div class="bm-vf-field"><span>规则：避免事项（每行一条）</span>' +
       '<textarea id="bm-v-donts" rows="3">' + escHtml(dontsArr.join("\n")) + "</textarea></div></div>" +
-      '<div class="bm-toolbar" style="margin:0"><button class="btn acc" id="bm-v-save" type="button">保存 Voice & Rules</button></div>';
+      '<div class="bm-toolbar" style="margin:0"><button class="btn acc" id="bm-v-save" type="button">保存语气与规则</button></div>';
     box.appendChild(form);
     var splitLines = function (id_) {
       var el = document.getElementById(id_);
@@ -1105,7 +1109,7 @@ function renderKitSection(box, b, sec) {
           dos: splitLines("bm-v-dos"),
           donts: splitLines("bm-v-donts"),
         },
-      }, "已保存品牌 Voice 与规则");
+      }, "已保存品牌语气与规则");
     };
     var srcs = mk("div", "brand-rules");
     srcs.innerHTML = (b.sources || []).map(function (s) {
@@ -1116,6 +1120,57 @@ function renderKitSection(box, b, sec) {
     return;
   }
   box.innerHTML = '<div class="sb-empty">—</div>';
+}
+
+function brandRoleLabel(role) {
+  var labels = {
+    primary: "主色（primary）",
+    accent: "强调色（accent）",
+    secondary: "辅色（secondary）",
+    background: "背景（background）",
+    ink: "文字（ink）",
+    muted: "弱化文字（muted）",
+    display: "展示标题（display）",
+    h1: "一级标题（h1）",
+    heading: "小标题（heading）",
+    body: "正文（body）",
+    label: "标签（label）"
+  };
+  return labels[role] || "";
+}
+
+function brandKindLabel(kind) {
+  var labels = {
+    button: "按钮（button）",
+    card: "卡片（card）",
+    tag: "标签（tag）",
+    input: "输入框（input）",
+    surface: "产品界面（surface）",
+    mark: "标记（mark）",
+    logo: "徽标（logo）",
+    lockup: "组合徽标（lockup）",
+    symbol: "图形徽标（symbol）",
+    favicon: "网站图标（favicon）"
+  };
+  return labels[kind] || "";
+}
+
+function brandAudioKindLabel(kind) {
+  var labels = {
+    audio: "音频（audio）",
+    sonic_logo: "声音标识（sonic_logo）"
+  };
+  return labels[kind] || "";
+}
+
+function brandEngineLabel(engine) {
+  var labels = {
+    "brandkit-v2": "品牌套件引擎（brandkit-v2）",
+    playwright: "无头浏览器（playwright）",
+    "playwright+static": "无头浏览器与静态渲染（playwright+static）",
+    static: "静态渲染（static）"
+  };
+  return labels[engine] || "";
 }
 
 function kitColorsLen(b) {

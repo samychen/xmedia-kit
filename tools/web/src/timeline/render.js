@@ -2,7 +2,7 @@ import { selectScene, selectScenes, addSceneAfter } from "../panels/scenes.js";
 import { seekTo, updatePlayhead } from "../preview/driver.js";
 import { startPhAnim } from "../preview/playhead.js";
 import { log, $ } from "../shared/dom.js";
-import { HEAD_W } from "../shared/state.js";
+import { HEAD_W, sceneTypeName } from "../shared/state.js";
 import { fmtTime, fps } from "../shared/time.js";
 import {
   TRACKS, capSegments, capTrackSub, hashSeed, loadThumbsForClip,
@@ -187,8 +187,11 @@ function buildSceneClip(idx, lane, tr) {
   var spec = (state.spec.scenes || [])[idx] || {};
   var locked = !!spec.narration;
   var s = state.scenes[idx] ||
-      { start: 0, dur: Number(spec.duration) || 3,
-        label: (idx + 1) + " · " + (spec.type || "text") };
+      { start: 0, dur: Number(spec.duration) || 3 };
+  var rawLabel = spec.name || spec.text || spec.quote || spec.value ||
+      sceneTypeName(spec.type || "text");
+  var clipLabel = String(rawLabel).replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ").trim().slice(0, 24) || sceneTypeName(spec.type || "text");
   var total = Math.max(state.duration || (s.start + s.dur), 0.1);
   var w = Math.max(14, s.dur * tlPPS);
   var b = mk("div", "clip scene" + (locked ? " locked" : "") +
@@ -199,8 +202,8 @@ function buildSceneClip(idx, lane, tr) {
   b.style.width = w + "px";
   b.title = (locked ? "旁白锁定：可拖动重排或跨轨 · 右键切割禁用"
                     : "点选 · 拖动重排/跨轨 · 拖左右缘裁剪 · 右键播放头切割") +
-            " · " + s.label;
-  b.innerHTML = '<div class="cap">' + (idx + 1) + " · " + s.label +
+            " · " + clipLabel;
+  b.innerHTML = '<div class="cap">' + (idx + 1) + " · " + clipLabel +
     '<span class="dur">' + s.dur.toFixed(2) + "s</span></div>" +
     stripHTML(s, idx, w);
   if (spec.video) {
@@ -765,7 +768,7 @@ export function renderTimeline() {
   /* 标尺：主刻度间隔随缩放自适应，次刻度取 1/5。 */
   var rulerRow = mk("div", "tl-row ruler-row");
   rulerRow.appendChild(mk("div", "tl-head",
-    '<div class="h-name"><span class="dis">▾</span><span>TIMECODE</span></div>' +
+    '<div class="h-name"><span class="dis">▾</span><span>时间码</span></div>' +
     '<div class="h-sub">' + fps() + " fps · " + total.toFixed(2) + "s</div>"));
   var ruler = mk("div", "tl-lane tl-ruler");
   ruler.style.width = cw + "px";
@@ -802,9 +805,9 @@ export function renderTimeline() {
         row2.dataset.track = tr;
         row2.appendChild(trackHead(
           { kind: "scene",
-            name: tr === "0" ? "场景 / Video" : "叠加轨 " + tr,
+            name: tr === "0" ? "场景 / 视频" : "叠加轨 " + tr,
             row: "v-scene" },
-          vTracks[tr].length + " clips · " + state.width + "×" + state.height, ""));
+          vTracks[tr].length + " 片段 · " + state.width + "×" + state.height, ""));
         var lane = mk("div", "tl-lane");
         lane.style.width = cw + "px";
         lane.dataset.kind = "scene";
@@ -843,7 +846,7 @@ export function renderTimeline() {
           band.style.left = (ov.start * tlPPS) + "px";
           band.style.width = Math.max(3, ov.dur * tlPPS) + "px";
           band.title = "重叠转场 · " + ov.type + " · " + ov.dur.toFixed(2) + "s";
-          band.appendChild(mk("span", "fx-badge", "fx · " + ov.dur.toFixed(2) + "s"));
+          band.appendChild(mk("span", "fx-badge", "特效 · " + ov.dur.toFixed(2) + "s"));
           lane.appendChild(band);
         });
         // 轨尾「+」：仅每条轨道最后一个场景之后一个，点击在该轨末尾追加场景。
@@ -891,7 +894,7 @@ export function renderTimeline() {
       return a.kind === td.kind;
     }) : [];
     var sub = td.kind === "caption" ? capTrackSub()
-      : clips.length + " clips · " + (td.kind === "narration" ? "voice/" : "assets/");
+      : clips.length + " 片段 · " + (td.kind === "narration" ? "voice/" : "assets/");
     row.appendChild(trackHead(td, sub, td.kind === "narration" ? "1.00" : ""));
     var lane = mk("div", "tl-lane");
     lane.style.width = cw + "px";

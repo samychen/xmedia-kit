@@ -17,10 +17,10 @@ function handleBakeDone(j) {
     $("exp-progress-text").textContent = "导出完成：" + j.out;
     var rv = document.createElement("button");
     rv.className = "btn"; rv.style.marginLeft = "8px";
-    rv.textContent = "在 Finder 中显示";
+    rv.textContent = "在访达中显示";
     rv.onclick = function () {
       api("/api/reveal", { path: j.out }).then(function () {
-        log("已在 Finder 中定位：" + j.out, "ok");
+        log("已在访达中定位：" + j.out, "ok");
       }).catch(function (e) {
         log("定位失败：" + e.message, "err");
       });

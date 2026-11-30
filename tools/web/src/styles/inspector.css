@@ -24,5 +24,12 @@
 
 
 /* 元素级画布：预览点中的字段短暂高亮 */
+.dh-inspector-meta { color: var(--dim); font-size: 10px; margin-bottom: 4px; }
+.dh-inspector-script { max-height: 84px; overflow: auto; color: var(--ink);
+  font-size: 11px; line-height: 1.5; padding: 6px; border-radius: 6px;
+  background: var(--panel); margin-bottom: 6px; white-space: pre-wrap; }
+.dh-inspector button { width: 100%; border: 1px solid var(--acc);
+  border-radius: 7px; background: rgba(109, 139, 255, .1);
+  color: var(--acc); padding: 5px; font-size: 10.5px; cursor: pointer; }
 .insp-flash { outline: 2px solid var(--acc); outline-offset: 2px;
   border-radius: 4px; transition: outline-color .6s; }

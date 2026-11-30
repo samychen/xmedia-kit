@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,42 +67,50 @@ async function main() {
         root.style.transformOrigin = "top left";
         root.style.transform = `scale(${scale})`;
       }
-      const audios = Array.from(document.querySelectorAll("audio")).map((el) => ({
+      const media = Array.from(document.querySelectorAll("audio, video")).map((el) => ({
         src: el.getAttribute("src") || "",
         start: Number(el.dataset.start || 0),
         duration: Number(el.dataset.duration || 0),
+        mediaStart: Number(el.dataset.mediaStart || 0),
         volume: Number(el.dataset.volume || 1),
       }));
-      return { audios };
+      return { media };
     }, { targetW: args.width, targetH: args.height });
 
-    const baseDir = args.url.startsWith("file://")
-      ? path.dirname(decodeURIComponent(args.url.slice(7)))
-      : process.cwd();
-    const audioInputs = [];
-    for (const a of meta.audios) {
-      if (!a.src) continue;
-      const resolved = path.isAbsolute(a.src) ? a.src : path.resolve(baseDir, a.src);
-      if (fs.existsSync(resolved)) audioInputs.push({ ...a, file: resolved });
+    const mediaInputs = [];
+    for (const media of meta.media) {
+      if (!media.src) continue;
+      const resolvedUrl = new URL(media.src, args.url);
+      const file = resolvedUrl.protocol === "file:"
+        ? decodeURIComponent(resolvedUrl.pathname)
+        : resolvedUrl.href;
+      if (resolvedUrl.protocol === "file:" && !fs.existsSync(file)) continue;
+      const probe = JSON.parse(execFileSync("ffprobe", [
+        "-v", "error", "-select_streams", "a:0", "-show_entries",
+        "stream=index", "-of", "json", file,
+      ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+      if (probe.streams?.length) mediaInputs.push({ ...media, file });
     }
 
     const ffArgs = ["-y", "-f", "image2pipe", "-vcodec", "mjpeg",
       "-framerate", String(args.fps), "-i", "-"];
-    for (const a of audioInputs) {
-      ffArgs.push("-i", a.file);
+    for (const media of mediaInputs) {
+      ffArgs.push("-i", media.file);
     }
 
-    if (audioInputs.length > 0) {
+    if (mediaInputs.length > 0) {
       const filters = [];
       const mixLabels = [];
-      audioInputs.forEach((a, idx) => {
+      mediaInputs.forEach((media, idx) => {
         const inIdx = idx + 1;
-        const delayMs = Math.max(0, Math.round(a.start * 1000));
-        const trimPart = a.duration > 0 ? `atrim=0:${a.duration},` : "";
-        filters.push(`[${inIdx}:a]${trimPart}volume=${a.volume},adelay=${delayMs}|${delayMs}[a${idx}]`);
+        const delayMs = Math.max(0, Math.round(media.start * 1000));
+        const trimStart = Math.max(0, media.mediaStart);
+        const trimDuration = media.duration > 0
+          ? `:duration=${media.duration}` : "";
+        filters.push(`[${inIdx}:a]atrim=start=${trimStart}${trimDuration},asetpts=PTS-STARTPTS,volume=${media.volume},adelay=${delayMs}|${delayMs}[a${idx}]`);
         mixLabels.push(`[a${idx}]`);
       });
-      filters.push(`${mixLabels.join("")}amix=inputs=${audioInputs.length}:duration=longest:normalize=0[aout]`);
+      filters.push(`${mixLabels.join("")}amix=inputs=${mediaInputs.length}:duration=longest:normalize=0[aout]`);
       ffArgs.push("-filter_complex", filters.join(";"), "-map", "0:v", "-map", "[aout]");
     } else {
       ffArgs.push("-map", "0:v");
@@ -110,11 +119,18 @@ async function main() {
     const ext = path.extname(args.out).toLowerCase();
     if (ext === ".webm") {
       ffArgs.push("-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0", "-pix_fmt", "yuv420p");
-      if (audioInputs.length > 0) ffArgs.push("-c:a", "libopus");
+      if (mediaInputs.length > 0) ffArgs.push("-c:a", "libopus");
     } else {
       ffArgs.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart");
-      if (audioInputs.length > 0) ffArgs.push("-c:a", "aac", "-b:a", "192k");
+      if (mediaInputs.length > 0) ffArgs.push("-c:a", "aac", "-b:a", "192k");
+    }
+    const htmlUrl = new URL(args.url);
+    if (htmlUrl.protocol === "file:") {
+      const html = fs.readFileSync(decodeURIComponent(htmlUrl.pathname));
+      const sha = createHash("sha256").update(html).digest("hex");
+      ffArgs.push("-metadata",
+        `comment=xmedia-kit html_bake playwright fallback | html sha256:${sha}`);
     }
     ffArgs.push("-t", String(args.seconds), args.out);
 
@@ -134,17 +150,52 @@ async function main() {
       await page.evaluate(async (timeSec) => {
         const tls = Object.values(window.__timelines || {});
         for (const tl of tls) tl.seek(timeSec, false);
-        const vids = document.querySelectorAll("video");
-        for (const v of vids) {
-          const s = Number(v.dataset.start || 0);
-          const d = Number(v.dataset.duration || 0);
-          const mStart = Number(v.dataset.mediaStart || 0);
-          if (timeSec >= s && timeSec <= s + d) {
-            const target = mStart + (timeSec - s);
-            if (Math.abs(v.currentTime - target) > 0.04) v.currentTime = target;
+        for (const el of document.querySelectorAll("[data-start],[data-duration],[data-z]")) {
+          const rawStart = el.getAttribute("data-start");
+          const rawDuration = el.getAttribute("data-duration");
+          const start = rawStart === null ? null : Number(rawStart);
+          const duration = rawDuration === null ? null : Number(rawDuration);
+          const active = (start === null || timeSec >= start) &&
+            (duration === null || start === null || timeSec < start + duration);
+          el.style.visibility = active ? "visible" : "hidden";
+        }
+        const nextFrame = () => new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        for (const video of document.querySelectorAll("video")) {
+          const start = Number(video.dataset.start || 0);
+          const duration = Number(video.dataset.duration || 0);
+          const active = timeSec >= start && timeSec < start + duration;
+          video.style.visibility = active ? "visible" : "hidden";
+          if (!active) {
+            video.pause();
+            continue;
+          }
+          if (video.readyState < 1) {
+            await new Promise((resolve, reject) => {
+              const timer = setTimeout(() => reject(new Error("视频元数据加载超时")), 10000);
+              video.addEventListener("loadedmetadata", () => {
+                clearTimeout(timer);
+                resolve();
+              }, { once: true });
+              video.load();
+            });
+          }
+          const mediaStart = Number(video.dataset.mediaStart || 0);
+          const target = Math.min(Math.max(0, mediaStart + timeSec - start),
+            Math.max(0, video.duration - 0.001));
+          if (Math.abs(video.currentTime - target) > 0.001) {
+            const seeked = new Promise((resolve, reject) => {
+              const timer = setTimeout(() => reject(new Error("视频 seek 超时")), 10000);
+              video.addEventListener("seeked", () => {
+                clearTimeout(timer);
+                resolve();
+              }, { once: true });
+            });
+            video.currentTime = target;
+            await seeked;
           }
         }
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        await nextFrame();
       }, t);
       const buf = await page.screenshot({ type: "jpeg", quality: 92 });
       if (!ff.stdin.write(buf)) {

@@ -15,6 +15,7 @@
     "test": "vitest run",
     "e2e": "node tests/e2e/run.mjs",
     "e2e:timeline": "node tests/e2e/timeline.mjs",
+    "e2e:digital-human": "node tests/e2e/digital-human.mjs",
     "gate": "npm run typecheck && npm run lint && npm run test && npm run build && npm run fresh",
     "mwg:scan": "modern-web-guidance legacy-scan src || true"
   },

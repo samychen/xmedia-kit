@@ -93,9 +93,9 @@ export function sbGridRender() {
 
   var head = mk("div", "sbgrid-head");
   head.innerHTML = scenes.length
-    ? "<b>Storyboard</b><span>" + scenes.length + " 镜 · 总长 " +
-      Number(state.duration || 0).toFixed(1) + "s · 点镜头定位到 Main</span>"
-    : "<b>Storyboard</b>";
+    ? "<b>分镜</b><span>" + scenes.length + " 镜 · 总长 " +
+      Number(state.duration || 0).toFixed(1) + "s · 点击镜头定位到全片预览</span>"
+    : "<b>分镜</b>";
   view.appendChild(head);
 
   if (!scenes.length) {

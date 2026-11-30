@@ -20,7 +20,8 @@ export function renderFindings(f) {
   }).forEach(function (x) {
     var d = document.createElement("div");
     d.className = "f " + x.level;
-    d.textContent = "[" + x.level + "] " + x.message;
+    var level = x.level === "warn" ? "警告" : "错误";
+    d.textContent = "[" + level + "] " + x.message;
     el.appendChild(d);
   });
   var errors = (state.errors || 0);
@@ -57,7 +58,7 @@ export function refresh(keepSpec, focusIdx, seekTime, playback) {
       $("crumb-name").dataset.proj = cname;
     }
     var comp = s.spec.composition || {};
-    $("comp-name").textContent = comp.id || "composition";
+    $("comp-name").textContent = comp.id || "合成";
     $("comp-meta").textContent = s.width + " × " + s.height + " · " +
         (comp.fps || 30) + "fps · " + (s.duration || 0).toFixed(1) + "s · " +
         ((s.spec.scenes || []).length) + " 场景";
@@ -102,7 +103,7 @@ function logRecompose(r) {
   log((r.ok ? "重组成功 " : "重组完成（含校验错误）") +
       r.duration.toFixed(1) + "s / " + r.scenes.length +
       " 场景 / sha " + r.sha, r.ok ? "ok" : "err");
-  if (!r.ok) log("hf_validate 未过 0 errors——预览可用，导出会被拒绝",
+  if (!r.ok) log("hf_validate 未通过零错误校验——预览可用，导出会被拒绝",
                  "err");
 }
 export function persistRecompose() {

@@ -274,7 +274,7 @@ def check_cli_and_ui():
                    # 转场 / 入场动画改完立即生效（不必再点「应用到场景」）
                    '$("insp-trans").onchange', '$("insp-anim").onchange',
                    'function sameSourceSeam',
-                   'value="none">none（硬切进入）'):
+                   'value="none">硬切进入（none）'):
         assert marker in ui, f"Studio UI 缺少 {marker}"
     studio = open(os.path.join(TOOLS, "hf_studio.py"), encoding="utf-8").read()
     for marker in ('/api/import/upload', '_save_uploads',

@@ -142,6 +142,68 @@
   .ask-stop-btn { color: var(--err); border-color: var(--err);
                   padding: 6px 10px; flex: none; }
 
+.ask-human-card { width: 100%; padding: 10px; border: 1px solid var(--line2);
+  border-radius: 12px; background: linear-gradient(145deg, #182238, #111722);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
+.dh-head { font-size: 14px; font-weight: 700; letter-spacing: .01em; }
+.dh-sub { margin-top: 3px; color: var(--dim); font-size: 10.5px; line-height: 1.5; }
+.dh-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
+.dh-step { padding: 3px 6px; border: 1px solid var(--line2); border-radius: 10px;
+  color: var(--acc); background: rgba(109, 139, 255, .08); font-size: 9px; }
+.dh-presets { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; }
+.dh-preset-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.dh-preset { min-width: 0; padding: 6px 7px; border: 1px solid var(--line2);
+  border-radius: 8px; background: var(--panel); color: var(--ink);
+  text-align: left; cursor: pointer; }
+.dh-preset:hover, .dh-preset.on { border-color: var(--acc); background: rgba(109, 139, 255, .1); }
+.dh-preset-name { display: block; font-size: 10.5px; font-weight: 600; }
+.dh-preset-desc { display: block; margin-top: 2px; color: var(--dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; }
+.dh-grid { display: flex; flex-direction: column; gap: 8px; }
+.dh-field { display: flex; flex-direction: column; gap: 4px; }
+.dh-label { color: var(--dim); font-size: 10px; font-weight: 600; }
+.dh-field select, .dh-field textarea, .dh-grid > select { width: 100%;
+  box-sizing: border-box; border: 1px solid var(--line2); border-radius: 7px;
+  background: var(--panel); color: var(--ink); padding: 6px 7px;
+  font: 11px/1.5 inherit; outline: none; }
+.dh-field textarea { resize: vertical; min-height: 72px; }
+.dh-field select:focus, .dh-field textarea:focus { border-color: var(--acc); }
+.dh-provider-state { min-height: 14px; margin-top: 7px; color: #ffcf70;
+  font-size: 9.5px; line-height: 1.5; }
+.dh-result-head { width: 100%; color: #69e3ad; font-size: 11.5px; font-weight: 700; }
+.dh-result-sub { margin: 3px 0 2px; color: var(--dim); font-size: 9.5px;
+  font-weight: 400; line-height: 1.5; }
+.dh-avatars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.dh-avatar { position: relative; min-width: 0; padding: 3px 3px 5px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  color: var(--dim); cursor: pointer; }
+.dh-avatar.on { border-color: var(--acc); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--acc); }
+.dh-avatar:disabled { cursor: not-allowed; opacity: 0.65; }
+.dh-avatar-pending { display: block; margin-top: 2px; color: #ffcf70;
+  font-size: 8.5px; }
+.dh-avatar img { display: block; width: 100%; aspect-ratio: 1;
+  object-fit: cover; border-radius: 5px; }
+.dh-avatar span { display: block; margin-top: 3px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; }
+.dh-upload { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.dh-mini { border: 1px solid var(--line2); border-radius: 7px;
+  background: var(--panel); color: var(--dim); padding: 4px 8px;
+  font-size: 10px; cursor: pointer; }
+.dh-mini:hover { color: var(--ink); border-color: var(--acc); }
+.dh-plan { margin: 9px 0 6px; color: var(--dim); font-size: 10px; line-height: 1.5; }
+.dh-make { width: 100%; border: 0; border-radius: 8px; padding: 8px 10px;
+  background: var(--acc); color: #0b1020; font-size: 11.5px; font-weight: 700;
+  cursor: pointer; }
+.dh-make:disabled { opacity: .5; cursor: default; }
+.dh-status { min-height: 16px; margin-top: 7px; color: var(--dim); font-size: 10px; }
+.dh-video { display: block; width: 100%; max-height: 300px; margin-top: 8px;
+  border-radius: 8px; background: #000; object-fit: contain; }
+.dh-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dh-primary { flex: 1; border: 1px solid var(--acc); border-radius: 8px;
+  padding: 7px 9px; background: rgba(62, 207, 142, .12); color: #69e3ad;
+  font-size: 11px; font-weight: 600; cursor: pointer; }
+
 /* HF 输入区同款品牌 chip（form 内首个元素，样式化为胶囊） */
 #ask-brand-chip { background: var(--panel2); color: var(--dim);
   border: 1px solid var(--line); border-radius: 12px; padding: 4px 9px;
