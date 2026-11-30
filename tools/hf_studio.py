@@ -1069,8 +1069,22 @@ def studio_ui():
     except OSError:
         return "<html><body><p>studio_ui.html 缺失</p></body></html>"
     tag = hashlib.md5(html.encode("utf-8")).hexdigest()[:6]
+    # 关键帧编辑器：独立分片经注入点加载，不改 studio_ui.html 产物，
+    # 也不动 build-order.json 的行号契约（详见 tools/web/src/timeline/keyframes.js）。
+    try:
+        with open(os.path.join(TOOLS_DIR, "web", "src", "styles",
+                               "keyframes.css"), "r", encoding="utf-8") as f:
+            kf_css = f.read()
+        with open(os.path.join(TOOLS_DIR, "web", "src", "timeline",
+                               "keyframes.js"), "r", encoding="utf-8") as f:
+            kf_js = f.read()
+        kf_inject = ("<style>" + kf_css + "</style>" +
+                     "<script>" + kf_js + "</script>")
+    except OSError:
+        kf_inject = ""
     return html.replace(
         "</body>",
+        kf_inject +
         '<div id="build-tag">构建 ' + tag + '</div>'
         '<script>(function(){'
         'if(location.search.indexOf("diag=1")>=0){'

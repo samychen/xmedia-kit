@@ -472,6 +472,8 @@ say/网络）——`ctest -R hf_tts_smoke`。
 | bg | string | `"#000000"` | 场景背景色 |
 | text_color | string | `"#ffffff"` | 文字颜色 |
 | animation | string | `"fade_in"` | 入场动画（见下表）；`none` = 不淡入，硬切进入（切割接缝用）。该场景若同时声明了 `transition`，入场回落到默认淡入——否则进入侧瞬间盖满，前一场景的出场动画全被遮住 |
+| keyframes | array | — | 自定义入场关键帧（**HyperFrames `GsapPercentageKeyframe` 同款契约**）：`[{percentage, properties, ease?}]`，percentage 为 tween 内 0..100（首帧必须为 0），properties 为 GSAP 属性数值（`opacity`/`x`/`y`/`scale`/`rotation`），ease 为该段到达此帧的缓动。显式给出时优先于 `animation`/`wipe` 预设，生成 GSAP object-form `keyframes` 语句（同一条 paused 时间线，seek 确定性不变）。**缺省时产物逐字节不变**；首帧非 0 / 属性非法时安全回落预设 |
+| keyframe_ease | string | — | `keyframes` 的 `easeEach`（整段默认缓动），单个关键帧的 `ease` 覆盖它 |
 | content[] | array | `[]` | 子项（text/list 类型，每项 `{text}`）|
 | video | string | — | 实拍视频素材路径（相对 spec 目录或绝对路径）；生成 `<video class="scene-video" data-start/data-duration>`，画面由导出侧 FFmpeg 原生视频层供给，`visibility:hidden` 不进光栅（CEF OSR 的 `<video>` 不随 seek 重绘）。素材**自带音轨默认保留**并进导出混音与 Studio 预览混音（`muted` 只作用于页面元素，声音走音频管线）。素材导入见下方「素材自动导入」|
 | video_from | number | `0` | 源视频内起点（秒）：该场景从素材的第 `video_from` 秒开始取画面 / 音轨，写进 `<video data-media-start>`（与 `data-start` 同单位：秒）。片段切割的产物——后段 = 刀口偏移，0 时完全不发该属性（未切割的 spec 产物逐字节不变）|
