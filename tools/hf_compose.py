@@ -924,6 +924,59 @@ def _render_template_timeline(defn, scene):
     return SLOT_RE.sub(sub, frag)
 
 
+def _keyframes_js(scene, idx, start, enter):
+    """场景自定义关键帧 → GSAP object-form keyframes 语句（HF 同形）。
+
+    数据契约与 HyperFrames `GsapPercentageKeyframe` 一致：
+    `{percentage, properties, ease?}`，`keyframe_ease` = easeEach。
+    缺省/非法时返回 None，调用方照旧走 animation 预设——旧 spec 零影响。
+    """
+    raw = scene.get("keyframes")
+    if not isinstance(raw, list) or len(raw) < 2:
+        return None
+    steps = []
+    for kf in raw:
+        if not isinstance(kf, dict):
+            return None
+        try:
+            pct = float(kf.get("percentage"))
+        except (TypeError, ValueError):
+            return None
+        props = kf.get("properties")
+        if not isinstance(props, dict) or not props:
+            return None
+        if not 0.0 <= pct <= 100.0:
+            return None
+        for k, v in props.items():
+            if not isinstance(k, str) or not k.replace("_", "").isalnum():
+                return None
+            if not isinstance(v, (int, float, str)):
+                return None
+        steps.append((pct, kf, props))
+    steps.sort(key=lambda item: item[0])
+    # 首帧必须是 0%（GSAP 从元素当前状态补到首个 keyframe；没有 0% 会让
+    # 入场起点不受控、逐帧 seek 仍确定但视觉不是作者写的起点）。
+    if abs(steps[0][0]) > 1e-6:
+        return None
+    entries = []
+    for pct, kf, props in steps:
+        pct_s = str(int(pct)) if float(pct).is_integer() else str(round(pct, 3))
+        kv = ", ".join(
+            f"{k}: {json.dumps(v, ensure_ascii=False)}"
+            for k, v in props.items())
+        if kf.get("ease"):
+            kv += f', ease: {json.dumps(str(kf["ease"]), ensure_ascii=False)}'
+        entries.append(f'      "{pct_s}%": {{{kv}}}')
+    ease_each = scene.get("keyframe_ease")
+    opts = [f"    duration: {enter}"]
+    if isinstance(ease_each, str) and ease_each:
+        opts.append(f"    easeEach: {json.dumps(ease_each, ensure_ascii=False)}")
+    return (
+        f'  tl.to("#scene-{idx}", {{\n'
+        f'    keyframes: {{\n' + ",\n".join(entries) + f'\n    }},\n'
+        + ",\n".join(opts) + f'\n  }}, {start});')
+
+
 def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
                     caption_segments=None, registry=None, transition_from=None):
     """GSAP 时间线：每场景入场动画（duration 进 toVars，4 参数正确形）。
@@ -962,7 +1015,12 @@ def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
         if anim == "none" and has_trans and trans[idx] != "wipe":
             anim = DEFAULT_ANIMATION
         target = f"#scene-{idx}"
-        if anim == "none" and not (has_trans and trans[idx] == "wipe"):
+        # 自定义关键帧优先于 animation/wipe 预设——作者显式给了逐帧
+        # 数据就照它渲染；缺省时下面所有分支逐字节保持原样。
+        kf_line = _keyframes_js(scene, idx, starts[idx], enter)
+        if kf_line:
+            lines.append(kf_line)
+        elif anim == "none" and not (has_trans and trans[idx] == "wipe"):
             pass  # 硬切进入：由 data-start 的可见性切换承担
         elif has_trans and trans[idx] == "wipe":
             # wipe = 进入侧 clip-path 揭示（不淡入）：新场景从左向右盖在

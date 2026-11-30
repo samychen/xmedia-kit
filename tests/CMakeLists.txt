@@ -308,6 +308,12 @@ if(XMEDIA_ENABLE_FFMPEG)
             "${CMAKE_SOURCE_DIR}/tests/unit/hf_studio_smoke.py")
     set_tests_properties(hf_studio_smoke PROPERTIES TIMEOUT 120)
 
+    # ---- hf_keyframes：关键帧增强的兼容性门（旧 spec 逐字节不变）。
+    add_test(NAME hf_keyframes_smoke
+        COMMAND ${XMEDIA_PYTHON3}
+            "${CMAKE_SOURCE_DIR}/tests/unit/hf_keyframes_smoke.py")
+    set_tests_properties(hf_keyframes_smoke PROPERTIES TIMEOUT 30)
+
     add_test(NAME hf_studio_bake_fallback_smoke
         COMMAND ${XMEDIA_PYTHON3}
             "${CMAKE_SOURCE_DIR}/tests/unit/hf_studio_bake_fallback_smoke.py")

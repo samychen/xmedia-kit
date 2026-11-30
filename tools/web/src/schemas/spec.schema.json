@@ -79,6 +79,24 @@
             "minimum": 0,
             "description": "从源视频的该秒开始取帧；切割接缝按此累加（splitSceneData 同款语义）。"
           },
+          "keyframes": {
+            "type": "array",
+            "description": "场景入场的关键帧序列（HyperFrames GsapPercentageKeyframe 同形）。缺省时不生成关键帧，沿用 animation 预设——旧 spec 产物逐字节不变。percentage 为 tween 内的 0..100，properties 为 GSAP 属性名→数值，ease 为该段到达此帧时的缓动。",
+            "items": {
+              "type": "object",
+              "required": ["percentage", "properties"],
+              "properties": {
+                "percentage": { "type": "number", "minimum": 0, "maximum": 100 },
+                "properties": { "type": "object" },
+                "ease": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "keyframe_ease": {
+            "type": "string",
+            "description": "keyframes 的 easeEach（整段默认缓动）；单个关键帧的 ease 覆盖它。"
+          },
           "digital_human": {
             "type": "object",
             "description": "AI 数字人片段的重生成元数据；画面统一使用 scenes[].video。",
