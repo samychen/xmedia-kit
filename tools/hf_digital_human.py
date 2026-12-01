@@ -187,8 +187,12 @@ def normalize_options(opts, project_root):
                   "9:16": (1080, 1920), "portrait": (1080, 1920),
                   "1:1": (1080, 1080), "circle": (1080, 1080)}
     width, height = dimensions[shape]
+    framing = str(opts.get("framing") or "crop")
+    if framing not in ("crop", "full"):
+        raise ValueError("不支持的取景范围（仅 crop / full）")
     normalized = {"provider": provider, "avatar_id": avatar_id, "script": script,
                   "voice": voice, "shape": shape, "model": model,
+                  "framing": framing,
                   "width": width, "height": height}
     return normalized
 
@@ -338,12 +342,16 @@ def generate_sadtalker(opts, project_root, progress):
             raise RuntimeError("Piper 语音合成失败：" + detail.strip()[-500:])
         progress(30, "SadTalker 单图口型生成（离线推理，需数分钟）")
         size = 512 if str(opts.get("model", "")).endswith("512") else 256
+        framing = opts.get("framing", "crop")
         rdir = os.path.join(tmp, "results")
         cmd = [engine_py, os.path.join(home, "inference.py"),
                "--driven_audio", wav, "--source_image", avatar_path,
                "--checkpoint_dir", os.path.join(home, "checkpoints"),
                "--result_dir", rdir, "--size", str(size),
-               "--enhancer", "gfpgan", "--preprocess", "crop"]
+               "--enhancer", "gfpgan",
+               "--preprocess", "full" if framing == "full" else "crop"]
+        if framing == "full":
+            cmd.append("--still")
         proc = subprocess.run(cmd, capture_output=True, text=True,
                               timeout=3600, cwd=home, env=_ff_env())
         latest, got = 0.0, None
@@ -356,7 +364,7 @@ def generate_sadtalker(opts, project_root, progress):
         if not got:
             raise RuntimeError("SadTalker 生成失败："
                                + (proc.stderr or proc.stdout or "").strip()[-500:])
-        shutil.move(got, out)
+        shutil.copy2(got, out)   # 复制而非移动：推理结果目录交由系统临时清理
     progress(90, "口型视频已生成")
     return out, probe_duration(out)
 
