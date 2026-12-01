@@ -88,19 +88,21 @@ function renderList(view, kits) {
         (b.colors || []).map(function (c) { return c.hex; }) : palette;
     var host = String(b.source_url || "").replace(/^https?:\/\//, "");
     card.innerHTML =
-      '<div class="brand-card-head">' +
-      '<span class="brand-name">' + escHtml(b.name || "") + "</span>" +
-      (b._default ? '<span class="brand-def">默认</span>' : "") +
-      '<span class="sp"></span>' +
+      '<div class="brand-thumb">' +
+      (b.logo_image
+        ? '<img class="brand-logo" src="/api/brand-logo/' +
+          encodeURIComponent(b.name) + '" alt="">'
+        : '<span class="brand-logo-ph">' +
+          escHtml((b.name || "?").slice(0, 2)) + "</span>") +
       '<button class="brand-card-del" type="button" title="删除此品牌套件" aria-label="删除 ' +
       escHtml(b.name || "") + '">×</button>' +
-      "</div>" +
-      (b.logo_image ? '<img class="brand-logo" src="/api/brand-logo/' +
-          encodeURIComponent(b.name) + '" alt="">' : "") +
       '<div class="brand-swatches">' +
       colors.slice(0, 6).map(function (c) {
         return '<i style="background:' + escHtml(c) + '"></i>';
       }).join("") + "</div>" +
+      "</div>" +
+      '<div class="brand-name">' + escHtml(b.name || "") +
+      (b._default ? ' <span class="brand-def">默认</span>' : "") + "</div>" +
       '<div class="brand-meta">' +
       (host ? escHtml(host) + " · " : "") +
       colors.length + " 色" +

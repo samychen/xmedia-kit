@@ -1847,12 +1847,16 @@ class StudioServer:
             except (OSError, json.JSONDecodeError, ValueError):
                 continue
             sb = spec.get("storyboard") or {}
+            first = (spec.get("scenes") or [{}])[0]
             out.append({"name": name,
                         "arc": sb.get("arc", ""),
                         "message": (sb.get("message")
-                                    or (spec.get("scenes") or [{}])[0]
-                                    .get("text", ""))[:60],
+                                    or first.get("text", ""))[:60],
                         "scenes": len(spec.get("scenes") or []),
+                        # 封面回退：首场景背景色 + 标题，供前端渲染 CSS 封面
+                        "bg": first.get("bg") or "#0f1117",
+                        "title": (first.get("text") or first.get("title")
+                                  or sb.get("message") or name)[:40],
                         "updated": time.strftime(
                             "%Y-%m-%d %H:%M",
                             time.localtime(os.path.getmtime(spec_file)))})

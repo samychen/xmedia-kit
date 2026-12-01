@@ -1,6 +1,48 @@
   :root {
-    --bg: #0b0b11; --panel: #14141c; --panel2: #1b1b25; --panel3: #23232f;
-    --line: #282838; --line2: #37374a; --ink: #e9e9f2; --dim: #8b8ba0;
-    --acc: #ff4d9d; --acc2: #e8468f; --ok: #3ecf8e; --err: #ff5c6c;
-    --warn: #e8b64c; --play: #ff4d9d;
+    /* 默认浅色 Material：暖米白底 + 白色卡片 + 绿色 accent */
+    --bg: #f0eeeb; --panel: #fdfaf7; --panel2: #f4f2ef; --panel3: #ebe8e3;
+    --line: #e5e2dd; --line2: #d6d2ca; --ink: #1f1d1a; --dim: #8a857d;
+    --acc: #0f9d76; --acc2: #0b7d5e; --cyan: #0891b2;
+    --ok: #0f9d76; --err: #d64b3e; --warn: #c9821a; --play: #0f9d76;
+    --acc-04: rgba(15, 157, 118, .05);
+    --acc-06: rgba(15, 157, 118, .06);
+    --acc-08: rgba(15, 157, 118, .08);
+    --acc-10: rgba(15, 157, 118, .10);
+    --acc-12: rgba(15, 157, 118, .12);
+    --acc-14: rgba(15, 157, 118, .14);
+    --acc-16: rgba(15, 157, 118, .16);
+    --acc-18: rgba(15, 157, 118, .18);
+    --acc-28: rgba(15, 157, 118, .24);
+    --acc-45: rgba(15, 157, 118, .38);
+    --acc-75: rgba(15, 157, 118, .65);
+    --acc-line: rgba(15, 157, 118, .40);
+    --acc-ink: #0b7d5e;
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 20px;
+    --pill: 999px;
+    --glass: blur(18px) saturate(140%);
+    --shadow: 0 8px 30px rgba(40, 35, 30, .12);
+    --glow: 0 0 16px rgba(15, 157, 118, .25);
+  }
+
+  /* 深色主题：近黑底 + 亮薄荷绿 accent（一键切换） */
+  :root[data-theme="dark"] {
+    --bg: #0c0c0e; --panel: #161619; --panel2: #1e1e23; --panel3: #27272d;
+    --line: #2a2a31; --line2: #3a3a43; --ink: #f2f0ec; --dim: #8f8b85;
+    --acc: #3ce6ac; --acc2: #06c9a0; --cyan: #06e3fa;
+    --ok: #3ce6ac; --err: #ff6b5e; --warn: #f6c445; --play: #3ce6ac;
+    --acc-04: rgba(60, 230, 172, .05);
+    --acc-06: rgba(60, 230, 172, .06);
+    --acc-08: rgba(60, 230, 172, .08);
+    --acc-10: rgba(60, 230, 172, .10);
+    --acc-12: rgba(60, 230, 172, .12);
+    --acc-14: rgba(60, 230, 172, .14);
+    --acc-16: rgba(60, 230, 172, .16);
+    --acc-18: rgba(60, 230, 172, .18);
+    --acc-28: rgba(60, 230, 172, .24);
+    --acc-45: rgba(60, 230, 172, .38);
+    --acc-75: rgba(60, 230, 172, .65);
+    --acc-line: rgba(60, 230, 172, .40);
+    --acc-ink: #7ff0c8;
+    --shadow: 0 8px 30px rgba(0, 0, 0, .5);
+    --glow: 0 0 16px rgba(60, 230, 172, .35);
   }

@@ -11,7 +11,7 @@
   .field > span { font-size: 11px; color: var(--dim); }
   .field input, .field select, .field textarea {
       width: 100%; background: var(--panel2); color: var(--ink);
-      border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+      border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
       font-size: 12px; outline: 0; }
   .field input:focus, .field select:focus, .field textarea:focus {
       border-color: var(--acc); }
@@ -26,10 +26,10 @@
 /* 元素级画布：预览点中的字段短暂高亮 */
 .dh-inspector-meta { color: var(--dim); font-size: 10px; margin-bottom: 4px; }
 .dh-inspector-script { max-height: 84px; overflow: auto; color: var(--ink);
-  font-size: 11px; line-height: 1.5; padding: 6px; border-radius: 6px;
+  font-size: 11px; line-height: 1.5; padding: 6px; border-radius: 8px;
   background: var(--panel); margin-bottom: 6px; white-space: pre-wrap; }
 .dh-inspector button { width: 100%; border: 1px solid var(--acc);
-  border-radius: 7px; background: rgba(109, 139, 255, .1);
+  border-radius: 9px; background: var(--acc-75);
   color: var(--acc); padding: 5px; font-size: 10.5px; cursor: pointer; }
 .insp-flash { outline: 2px solid var(--acc); outline-offset: 2px;
-  border-radius: 4px; transition: outline-color .6s; }
+  border-radius: 6px; transition: outline-color .6s; }

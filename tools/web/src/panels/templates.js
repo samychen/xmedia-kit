@@ -23,9 +23,12 @@ function makeTplThumb(t) {
       var idoc = ifr.contentDocument;
       if (!idoc || !idoc.head || !idoc.body) return;
       var st = idoc.createElement("style");
+      // 按容器宽度动态缩放 + 居中，让 16:9 画面在正方形缩略图里垂直居中。
+      var cw = idoc.documentElement.clientWidth || 254;
+      var k = (cw / 1920).toFixed(4);
       st.textContent =
-        "html,body{margin:0;padding:0;overflow:hidden;background:#0f1117;}" +
-        "#scene-0{width:1920px;height:1080px;position:relative;transform:scale(0.142);transform-origin:top left;}" +
+        "html,body{margin:0;padding:0;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#0f1117;}" +
+        "#scene-0{width:1920px;height:1080px;flex:none;position:relative;transform:scale(" + k + ");transform-origin:center center;}" +
         "#scene-0 *{opacity:1!important;visibility:visible!important;}" +
         (t.preview_css || "");
       idoc.head.appendChild(st);

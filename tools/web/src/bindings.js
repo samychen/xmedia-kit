@@ -11,7 +11,7 @@ import { tplRender } from "./panels/templates.js";
 import { brandRender } from "./panels/brand.js";
 import { projectsRender } from "./panels/projects.js";
 import { drawInit } from "./preview/draw.js";
-import { bindRightTabs } from "./panels/layers.js";
+import { bindRightTabs, switchRightPanel } from "./panels/layers.js";
 
 /* ---------------- 交互绑定 ---------------- */
 $("btn-play").innerHTML = ICON.play;
@@ -154,16 +154,12 @@ $("btn-timeline").onclick = function () {
   $("timeline").setAttribute("aria-hidden", String(collapsed));
   requestAnimationFrame(fitPreview);
 };
-/* 左栏四面板统一切换（项目/对话/模板/品牌）：tab 高亮 + 面板互斥。
-   对话（chat）是主面板——HF 的 chat 左栏形态。 */
+/* 左栏四面板统一切换（项目/对话/模板/品牌）：面板互斥。
+   切换入口是左侧 rail 图标（顶部 tabs 已移除，避免与 rail 重复）。 */
 function switchLeftPanel(name) {
-  var tabs = { projects: "tab-projects", chat: "tab-chat",
-               templates: "tab-templates",
-               brand: "tab-brand" };
   var panels = { projects: "projects-panel", chat: "chat-panel",
                  templates: "templates-panel", brand: "brand-panel" };
-  for (var k in tabs) {
-    $(tabs[k]).classList.toggle("active", k === name);
+  for (var k in panels) {
     $(panels[k]).style.display = k === name ? "flex" : "none";
   }
   if (name === "templates") tplRender();
@@ -182,7 +178,87 @@ if (pc) pc.onclick = function () {
 };
 drawInit();
 bindRightTabs();
-$("tab-chat").onclick = function () { switchLeftPanel("chat"); };
-$("tab-projects").onclick = function () { switchLeftPanel("projects"); };
-$("tab-templates").onclick = function () { switchLeftPanel("templates"); };
-$("tab-brand").onclick = function () { switchLeftPanel("brand"); };
+
+/* ---------- 左右侧 rail：切换面板 + 点击当前项收展 ---------- */
+var workspace = $("workspace");
+var leftRailMap = { chat: "lrail-chat", projects: "lrail-projects",
+                    templates: "lrail-templates", brand: "lrail-brand" };
+var leftPanel = "chat";
+function syncLeftRail() {
+  for (var k in leftRailMap) {
+    // 收起态仍高亮当前面板图标，提示点击可展开
+    $(leftRailMap[k]).classList.toggle("active", k === leftPanel);
+  }
+}
+function railLeft(name) {
+  var collapsed = workspace.classList.contains("left-collapsed");
+  if (!collapsed && name === leftPanel) {
+    workspace.classList.add("left-collapsed");
+  } else {
+    workspace.classList.remove("left-collapsed");
+    leftPanel = name;
+    switchLeftPanel(name);
+  }
+  syncLeftRail();
+  requestAnimationFrame(fitPreview);
+}
+for (var lk in leftRailMap) {
+  (function (name, id) { $(id).onclick = function () { railLeft(name); }; })(lk, leftRailMap[lk]);
+}
+
+var rightRailMap = { insp: "rrail-insp", layers: "rrail-layers",
+                     files: "rrail-files", settings: "rrail-settings" };
+var rightPanel = "insp";
+function syncRightRail() {
+  for (var k in rightRailMap) {
+    // 收起态仍高亮当前面板图标，提示点击可展开
+    $(rightRailMap[k]).classList.toggle("active", k === rightPanel);
+  }
+}
+function railRight(name) {
+  var collapsed = workspace.classList.contains("right-collapsed");
+  if (!collapsed && name === rightPanel) {
+    workspace.classList.add("right-collapsed");
+  } else {
+    workspace.classList.remove("right-collapsed");
+    rightPanel = name;
+    switchRightPanel(name);
+  }
+  syncRightRail();
+  requestAnimationFrame(fitPreview);
+}
+for (var rk in rightRailMap) {
+  (function (name, id) { $(id).onclick = function () { railRight(name); }; })(rk, rightRailMap[rk]);
+}
+
+/* 收展左右面板时 center 尺寸连续变化：用 ResizeObserver 实时重算预览缩放，
+   让画布随 grid 过渡平滑跟随，而不是收展后一次性跳到最终尺寸（跳变）。 */
+if (window.ResizeObserver && $("pvwrap")) {
+  var _fitRaf = 0;
+  new ResizeObserver(function () {
+    if (_fitRaf) return;
+    _fitRaf = requestAnimationFrame(function () { _fitRaf = 0; fitPreview(); });
+  }).observe($("pvwrap"));
+}
+
+/* ---------- 深色 / 浅色主题一键切换（localStorage 记忆） ---------- */
+var THEME_KEY = "xmedia-studio-theme";
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  var b = $("btn-theme");
+  if (b) {
+    b.textContent = t === "dark" ? "☀️" : "🌙";
+    b.title = t === "dark" ? "切换到浅色主题" : "切换到深色主题";
+    b.setAttribute("aria-label", b.title);
+  }
+}
+var savedTheme = "light";
+try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; } catch (e) { /* 隐私模式忽略 */ }
+applyTheme(savedTheme);
+if ($("btn-theme")) {
+  $("btn-theme").onclick = function () {
+    var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 忽略 */ }
+    applyTheme(next);
+  };
+}

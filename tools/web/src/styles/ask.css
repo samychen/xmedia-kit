@@ -12,12 +12,12 @@
                  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #ask-head .sp { flex: 1; }
   .ask-icon-btn { background: var(--panel2); color: var(--dim);
-                  border: 1px solid var(--line); border-radius: 8px;
+                  border: 1px solid var(--line); border-radius: 10px;
                   font-size: 10.5px; padding: 2px 7px; flex: none; }
   .ask-icon-btn:hover { color: var(--ink); border-color: var(--acc); }
   .ask-icon-btn.on { color: var(--acc); border-color: var(--acc); }
   #ask-backend { background: var(--panel2); color: var(--acc);
-                 border: 1px solid var(--line); border-radius: 10px;
+                 border: 1px solid var(--line); border-radius: 12px;
                  font-size: 10.5px; padding: 3px 8px; flex: none; }
   #ask-backend:hover { border-color: var(--acc); }
   #ask-cfg { flex: none; display: flex; flex-direction: column; gap: 6px;
@@ -26,7 +26,7 @@
   .ask-cfg-row { display: flex; gap: 6px; }
   .ask-cfg-row input { flex: 1; min-width: 0; background: var(--panel);
                        color: var(--ink); border: 1px solid var(--line);
-                       border-radius: 6px; padding: 5px 8px; font-size: 11px;
+                       border-radius: 8px; padding: 5px 8px; font-size: 11px;
                        outline: none; }
   .ask-cfg-row input:focus { border-color: var(--acc); }
   .ask-cfg-actions { display: flex; align-items: center; gap: 6px; }
@@ -34,7 +34,7 @@
   .ask-cfg-actions .sp { flex: 1; }
   .ask-cfg-actions button { font-size: 11px; padding: 3px 9px; }
   .ask-undo { margin-top: 5px; font-size: 10.5px; padding: 3px 10px;
-              border-radius: 11px; background: var(--panel2);
+              border-radius: 12px; background: var(--panel2);
               color: var(--acc); border: 1px solid var(--line); }
   .ask-undo:hover:not(:disabled) { border-color: var(--acc); }
   .ask-undo:disabled { opacity: .5; }
@@ -43,10 +43,10 @@
   #ask-close:hover { color: var(--ink); }
   #ask-msgs { flex: 1; overflow: auto; padding: 10px 12px;
               display: flex; flex-direction: column; gap: 8px; }
-  .ask-msg { max-width: 94%; padding: 7px 10px; border-radius: 9px;
+  .ask-msg { max-width: 94%; padding: 7px 10px; border-radius: 11px;
              font-size: 12px; line-height: 1.55; white-space: pre-wrap;
              word-break: break-word; }
-  .ask-msg.user { align-self: flex-end; background: rgba(109, 139, 255, .18);
+  .ask-msg.user { align-self: flex-end; background: var(--acc-75);
                   border: 1px solid var(--line2); }
   .ask-msg.bot { align-self: flex-start; background: var(--panel2);
                  border: 1px solid var(--line); }
@@ -55,7 +55,7 @@
   #ask-quick { flex: none; display: flex; flex-wrap: wrap; gap: 5px;
                padding: 7px 12px; border-top: 1px solid var(--line); }
   #ask-quick button { font-size: 10.5px; padding: 3px 8px;
-                      border-radius: 12px; background: var(--panel2);
+                      border-radius: 14px; background: var(--panel2);
                       color: var(--dim); border: 1px solid var(--line); }
   #ask-quick button:hover { color: var(--ink); border-color: var(--acc); }
   /* Pending edits 暂存条：多次编辑攒一批一次应用（对齐 HF 的
@@ -70,7 +70,7 @@
   #ask-pending-head b { color: var(--acc); }
   #ask-pending-head .sp { flex: 1; }
   #ask-pending-head button { font-size: 10.5px; padding: 3px 9px;
-                             border-radius: 12px; background: var(--panel2);
+                             border-radius: 14px; background: var(--panel2);
                              color: var(--dim); border: 1px solid var(--line); }
   #ask-pending-head button.acc { color: var(--acc); border-color: var(--acc); }
   #ask-pending-head button:hover:not(:disabled) { color: var(--ink); }
@@ -78,7 +78,7 @@
   #ask-pending-rows { flex: 1; overflow: auto; padding: 0 12px 7px;
                       display: flex; flex-direction: column; gap: 4px; }
   .ask-pend-row { display: flex; align-items: center; gap: 7px;
-                  font-size: 11px; padding: 4px 8px; border-radius: 7px;
+                  font-size: 11px; padding: 4px 8px; border-radius: 9px;
                   background: var(--panel2); border: 1px solid var(--line); }
   .ask-pend-row .n { flex: none; color: var(--dim); font-size: 10px; }
   .ask-pend-row .t { flex: 1; min-width: 0; overflow: hidden;
@@ -89,17 +89,17 @@
   #ask-form { flex: none; display: flex; flex-direction: column; gap: 6px;
               margin: 8px 10px 10px; padding: 10px 11px 8px;
               background: var(--panel2); border: 1px solid var(--line);
-              border-radius: 12px; transition: border-color .15s; }
+              border-radius: 14px; transition: border-color .15s; }
   #ask-form:focus-within { border-color: var(--acc); }
-  #ask-input { width: 100%; min-height: 60px; max-height: 140px; resize: vertical;
+  #ask-input { width: 100%; min-height: 96px; max-height: 240px; resize: vertical;
                background: transparent; color: var(--ink); border: 0;
-               padding: 0; font: 12.5px/1.55 inherit; outline: none; }
+               padding: 0; font: 13px/1.6 inherit; outline: none; }
   .ask-form-bar { display: flex; align-items: center; gap: 6px;
                   padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .06); }
   .ask-form-bar .sp { flex: 1; }
-  .ask-bar-btn { font-size: 11px; padding: 3px 9px; border-radius: 7px; }
+  .ask-bar-btn { font-size: 11px; padding: 3px 9px; border-radius: 9px; }
   .ask-hint-kbd { font-size: 10px; color: var(--dim); opacity: .75; }
-  #ask-send { flex: none; padding: 4px 12px; border-radius: 8px; font-weight: 600; }
+  #ask-send { flex: none; padding: 4px 12px; border-radius: 10px; font-weight: 600; }
   #ask-send:disabled { opacity: .45; cursor: default; }
   #btn-import svg { vertical-align: -2px; margin-right: 3px; }
 
@@ -113,19 +113,19 @@
   .ask-step.running { color: var(--acc); }
   .ask-step.done { color: var(--dim); }
   .ask-diff { margin-top: 6px; font-size: 11px; color: var(--dim);
-              background: var(--panel); border-radius: 7px;
+              background: var(--panel); border-radius: 9px;
               padding: 6px 8px; line-height: 1.6; }
   .ask-diff b { color: var(--acc) }
   .ask-sugs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-  .ask-sug { font-size: 10.5px; padding: 2px 8px; border-radius: 10px;
+  .ask-sug { font-size: 10.5px; padding: 2px 8px; border-radius: 12px;
              background: var(--panel); color: var(--acc);
              border: 1px solid var(--line); cursor: pointer; }
   .ask-sug:hover { border-color: var(--acc); }
   .ask-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .ask-choice { text-align: left; padding: 7px 9px; border-radius: 8px;
+  .ask-choice { text-align: left; padding: 7px 9px; border-radius: 10px;
                 background: var(--panel); color: var(--ink);
                 border: 1px solid var(--line2); cursor: pointer; }
-  .ask-choice:hover { border-color: var(--acc); background: rgba(109, 139, 255, .1); }
+  .ask-choice:hover { border-color: var(--acc); background: var(--acc-75); }
   .ask-choice .ch-lbl { font-size: 11.5px; font-weight: 600; color: var(--ink); }
   .ask-choice .ch-desc { font-size: 10.5px; color: var(--dim); margin-top: 2px; line-height: 1.4; }
   #ask-ctx { flex: none; display: none; flex-wrap: wrap; gap: 5px;
@@ -133,7 +133,7 @@
              background: var(--panel2); }
   #ask-ctx.has { display: flex; }
   .ask-ctx-chip { display: inline-flex; align-items: center; gap: 5px;
-                  font-size: 10.5px; padding: 2px 8px; border-radius: 10px;
+                  font-size: 10.5px; padding: 2px 8px; border-radius: 12px;
                   background: var(--panel); color: var(--ink);
                   border: 1px solid var(--line2); }
   .ask-ctx-chip button { background: none; border: 0; color: var(--dim);
@@ -143,19 +143,19 @@
                   padding: 6px 10px; flex: none; }
 
 .ask-human-card { width: 100%; padding: 10px; border: 1px solid var(--line2);
-  border-radius: 12px; background: linear-gradient(145deg, #182238, #111722);
+  border-radius: 14px; background: linear-gradient(145deg, #182238, #111722);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
 .dh-head { font-size: 14px; font-weight: 700; letter-spacing: .01em; }
 .dh-sub { margin-top: 3px; color: var(--dim); font-size: 10.5px; line-height: 1.5; }
 .dh-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
-.dh-step { padding: 3px 6px; border: 1px solid var(--line2); border-radius: 10px;
-  color: var(--acc); background: rgba(109, 139, 255, .08); font-size: 9px; }
+.dh-step { padding: 3px 6px; border: 1px solid var(--line2); border-radius: 12px;
+  color: var(--acc); background: var(--acc-75); font-size: 9px; }
 .dh-presets { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; }
 .dh-preset-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .dh-preset { min-width: 0; padding: 6px 7px; border: 1px solid var(--line2);
-  border-radius: 8px; background: var(--panel); color: var(--ink);
+  border-radius: 10px; background: var(--panel); color: var(--ink);
   text-align: left; cursor: pointer; }
-.dh-preset:hover, .dh-preset.on { border-color: var(--acc); background: rgba(109, 139, 255, .1); }
+.dh-preset:hover, .dh-preset.on { border-color: var(--acc); background: var(--acc-75); }
 .dh-preset-name { display: block; font-size: 10.5px; font-weight: 600; }
 .dh-preset-desc { display: block; margin-top: 2px; color: var(--dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; }
@@ -163,7 +163,7 @@
 .dh-field { display: flex; flex-direction: column; gap: 4px; }
 .dh-label { color: var(--dim); font-size: 10px; font-weight: 600; }
 .dh-field select, .dh-field textarea, .dh-grid > select { width: 100%;
-  box-sizing: border-box; border: 1px solid var(--line2); border-radius: 7px;
+  box-sizing: border-box; border: 1px solid var(--line2); border-radius: 9px;
   background: var(--panel); color: var(--ink); padding: 6px 7px;
   font: 11px/1.5 inherit; outline: none; }
 .dh-field textarea { resize: vertical; min-height: 72px; }
@@ -175,7 +175,7 @@
   font-weight: 400; line-height: 1.5; }
 .dh-avatars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .dh-avatar { position: relative; min-width: 0; padding: 3px 3px 5px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
   color: var(--dim); cursor: pointer; }
 .dh-avatar.on { border-color: var(--acc); color: var(--ink);
   box-shadow: 0 0 0 1px var(--acc); }
@@ -183,30 +183,30 @@
 .dh-avatar-pending { display: block; margin-top: 2px; color: #ffcf70;
   font-size: 8.5px; }
 .dh-avatar img { display: block; width: 100%; aspect-ratio: 1;
-  object-fit: cover; border-radius: 5px; }
+  object-fit: cover; border-radius: 8px; }
 .dh-avatar span { display: block; margin-top: 3px; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; }
 .dh-upload { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
-.dh-mini { border: 1px solid var(--line2); border-radius: 7px;
+.dh-mini { border: 1px solid var(--line2); border-radius: 9px;
   background: var(--panel); color: var(--dim); padding: 4px 8px;
   font-size: 10px; cursor: pointer; }
 .dh-mini:hover { color: var(--ink); border-color: var(--acc); }
 .dh-plan { margin: 9px 0 6px; color: var(--dim); font-size: 10px; line-height: 1.5; }
-.dh-make { width: 100%; border: 0; border-radius: 8px; padding: 8px 10px;
+.dh-make { width: 100%; border: 0; border-radius: 10px; padding: 8px 10px;
   background: var(--acc); color: #0b1020; font-size: 11.5px; font-weight: 700;
   cursor: pointer; }
 .dh-make:disabled { opacity: .5; cursor: default; }
 .dh-status { min-height: 16px; margin-top: 7px; color: var(--dim); font-size: 10px; }
 .dh-video { display: block; width: 100%; max-height: 300px; margin-top: 8px;
-  border-radius: 8px; background: #000; object-fit: contain; }
+  border-radius: 10px; background: #000; object-fit: contain; }
 .dh-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.dh-primary { flex: 1; border: 1px solid var(--acc); border-radius: 8px;
+.dh-primary { flex: 1; border: 1px solid var(--acc); border-radius: 10px;
   padding: 7px 9px; background: rgba(62, 207, 142, .12); color: #69e3ad;
   font-size: 11px; font-weight: 600; cursor: pointer; }
 
 /* HF 输入区同款品牌 chip（form 内首个元素，样式化为胶囊） */
 #ask-brand-chip { background: var(--panel2); color: var(--dim);
-  border: 1px solid var(--line); border-radius: 12px; padding: 4px 9px;
+  border: 1px solid var(--line); border-radius: 14px; padding: 4px 9px;
   font: 12px/1.4 -apple-system, sans-serif; max-width: 148px; flex: none;
   cursor: pointer; outline: none; height: 26px; }
 #ask-brand-chip:focus { border-color: var(--acc); color: var(--ink); }
