@@ -83,9 +83,8 @@
             "type": "object",
             "description": "AI 数字人片段的重生成元数据；画面统一使用 scenes[].video。",
             "properties": {
-              "provider": { "enum": ["mock", "livetalking"] },
+              "provider": { "enum": ["mock", "sadtalker"] },
               "avatar_id": { "type": "string" },
-              "livetalking_avatar": { "type": "string" },
               "script": { "type": "string", "maxLength": 1200 },
               "voice": { "type": "string" },
               "model": { "type": "string" },

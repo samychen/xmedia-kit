@@ -41,52 +41,24 @@ def main():
 
     agent_plan = hf_agent.handle("生成数字人，台词：你好", {})
     assert agent_plan["action"] == "digital_human"
-    assert agent_plan["args"]["options"]["provider"] == "livetalking"
-    assert agent_plan["args"]["options"]["model"] == "wav2lip"
+    assert agent_plan["args"]["options"]["provider"] == "sadtalker"
+    assert agent_plan["args"]["options"]["model"] == "sadtalker-256"
 
-    old_url = os.environ.get("XMEDIA_LIVETALKING_URL")
-    old_avatars = os.environ.get("XMEDIA_LIVETALKING_AVATARS")
     old_mock = os.environ.pop("XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK", None)
     production_catalog = hf_digital_human.catalog("/tmp")
     assert production_catalog["allow_mock"] is False
     assert "mock" not in production_catalog["providers"]
-    assert production_catalog["avatars"] == []
+    assert "livetalking" not in production_catalog["providers"]
+    assert [a["id"] for a in production_catalog["avatars"]] == [
+        "presenter-01", "presenter-02", "presenter-03"]
     for options in ({"provider": "mock", "script": "占位"},
-                    {"script": "缺少 Provider"}):
+                    {"script": "缺少 Provider"},
+                    {"provider": "livetalking", "script": "已移除"}):
         try:
             hf_digital_human.normalize_options(options, "/tmp")
             raise AssertionError("production accepted mock or missing provider")
         except ValueError as exc:
             assert "Provider" in str(exc) or "Mock" in str(exc)
-    try:
-        os.environ["XMEDIA_LIVETALKING_URL"] = "http://127.0.0.1:8610"
-        os.environ["XMEDIA_LIVETALKING_AVATARS"] = json.dumps(
-            {"presenter-01": "wav2lip256_avatar1"})
-        mapped = hf_digital_human.normalize_options({
-            "provider": "livetalking", "avatar_id": "presenter-01",
-            "script": "人物映射测试", "model": "wav2lip"}, "/tmp")
-        assert mapped["livetalking_avatar"] == "wav2lip256_avatar1"
-        assert [a["id"] for a in hf_digital_human.catalog("/tmp")["avatars"]] == [
-            "presenter-01"]
-        os.environ["XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK"] = "1"
-        assert [a["id"] for a in hf_digital_human.catalog("/tmp")["avatars"]] == [
-            "presenter-01", "presenter-02", "presenter-03"]
-        try:
-            hf_digital_human.normalize_options({
-                "provider": "livetalking", "avatar_id": "presenter-02",
-                "script": "缺少映射", "model": "wav2lip"}, "/tmp")
-            raise AssertionError("missing LiveTalking avatar mapping accepted")
-        except ValueError as exc:
-            assert "XMEDIA_LIVETALKING_AVATARS" in str(exc)
-    finally:
-        if old_url is None:
-            os.environ.pop("XMEDIA_LIVETALKING_URL", None)
-        else:
-            os.environ["XMEDIA_LIVETALKING_URL"] = old_url
-        if old_avatars is None:
-            os.environ.pop("XMEDIA_LIVETALKING_AVATARS", None)
-        else:
-            os.environ["XMEDIA_LIVETALKING_AVATARS"] = old_avatars
 
     with tempfile.TemporaryDirectory(prefix="hf_digital_human_") as tmp:
         portrait = os.path.join(tmp, "portrait.mp4")
@@ -121,6 +93,7 @@ def main():
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{httpd.server_address[1]}"
         try:
+            os.environ["XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK"] = "1"
             catalog = request(base, "/api/digital-human/catalog")
             os.environ["XMEDIA_SADTALKER_HOME"] = tmp
             os.environ["XMEDIA_SADTALKER_PYTHON"] = os.path.join(tmp, "缺失解释器")
@@ -128,13 +101,11 @@ def main():
             os.environ.pop("XMEDIA_SADTALKER_HOME", None)
             os.environ.pop("XMEDIA_SADTALKER_PYTHON", None)
             assert len(catalog["avatars"]) == 3 and catalog["voices"]
-            assert catalog["providers"] == ["sadtalker", "mock"]  # LiveTalking 未配置即隐藏
-            assert "livetalking" in catalog["models"]  # 模型表保留，配置后即出现
+            assert catalog["providers"] == ["sadtalker", "mock"]
             assert bare["sadtalker_configured"] is False
-            assert catalog["provider_voices"]["livetalking"] == catalog["voices"]
+            assert catalog["provider_voices"]["sadtalker"] == catalog["sadtalker_voices"]
             assert catalog["allow_mock"] is True
             assert catalog["shapes"] == ["16:9", "9:16", "1:1"]
-            assert catalog["livetalking_configured"] is False
 
             uploaded = request(base, "/api/digital-human/upload", {
                 "name": "测试人物", "data": "data:image/png;base64," +
