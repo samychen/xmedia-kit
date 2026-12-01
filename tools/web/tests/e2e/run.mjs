@@ -838,6 +838,18 @@ try {
   } else {
     ok("控制台零 error");
   }
+
+  // 7. 回归：点"导入到时间轴"必须真正执行。无效目录应给出明确错误，
+  // 不能因引用不存在的 DOM id 抛 TypeError 而静默无反应（放最后避免干扰其它步骤）。
+  await page.click("#btn-import");
+  await page.fill("#imp-dir", "/__xmedia_no_such_dir_for_e2e__");
+  await page.click("#imp-go");
+  await page.waitForFunction(() => {
+    const el = document.querySelector("#imp-status");
+    return el && /导入失败|不存在|找不到|failed/i.test(el.textContent);
+  }, null, { timeout: 8000 }).then(
+    () => ok("点导入到时间轴后给出明确失败提示（非静默无反应）"),
+    () => fail("点导入到时间轴无反馈（疑似 JS 异常或 id 失配）"));
 } finally {
   if (originalSpec) {
     const restored = await page.request.post(`${BASE_URL}/api/recompose`, {
