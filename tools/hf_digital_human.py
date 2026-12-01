@@ -234,7 +234,7 @@ def probe_duration(path):
         proc = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
              "-of", "default=nokey=1:noprint_wrappers=1", path],
-            capture_output=True, text=True, timeout=30)
+            capture_output=True, text=True, timeout=30, env=_ff_env())
         duration = float(proc.stdout.strip() or 0)
         if duration > 0:
             return round(duration, 3)
@@ -246,6 +246,16 @@ def probe_duration(path):
 def _ff_env():
     env = os.environ.copy()
     env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
+def _piper_env():
+    """Piper 二进制依赖 GLIBCXX_3.4.26；托管运行时自带的 libstdc++ 过旧，
+    预加载系统 libstdc++ 修复（Ubuntu 22.04 默认满足）。"""
+    env = _ff_env()
+    syslib = "/usr/lib/x86_64-linux-gnu/libstdc++.so.6"
+    if os.path.isfile(syslib):
+        env["LD_PRELOAD"] = syslib
     return env
 
 
@@ -376,7 +386,7 @@ def generate_sadtalker(opts, project_root, progress):
         tts = subprocess.run(
             [piper_bin(), "--model", voice_path, "--output_file", wav],
             input=opts["script"].encode("utf-8"), capture_output=True,
-            timeout=300)
+            timeout=300, env=_piper_env())
         if tts.returncode != 0 or not os.path.isfile(wav):
             detail = (tts.stderr or tts.stdout or b"").decode("utf-8", "replace")
             raise RuntimeError("Piper 语音合成失败：" + detail.strip()[-500:])
