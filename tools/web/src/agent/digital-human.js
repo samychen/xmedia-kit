@@ -74,6 +74,10 @@ export function openDigitalHumanCard(job, prefill) {
   script.rows = 4;
   script.placeholder = "填写数字人要说的台词…";
   var shape = node("select");
+  var framing = node("select");
+  selectOption(framing, "crop", "面部特写（仅头像区域动）");
+  selectOption(framing, "full", "保留半身/全身（手部入镜但静止）");
+  framing.dataset.control = "framing";
   var provider = node("select");
   var model = node("select");
   var upload = node("input");
@@ -274,7 +278,7 @@ export function openDigitalHumanCard(job, prefill) {
     }
     return { provider: currentProvider, avatar_id: currentAvatar,
       voice: voice.value, script: script.value, shape: selectedShape,
-      model: model.value };
+      framing: framing.value, model: model.value };
   }
 
   function playInPlace() {
@@ -434,6 +438,7 @@ export function openDigitalHumanCard(job, prefill) {
     provider.disabled = !availableProviders.length;
     renderVoices();
     shape.value = initial.shape || "16:9";
+    if (["crop", "full"].includes(initial.framing)) framing.value = initial.framing;
     script.value = initial.script || "你好，欢迎了解我们的产品。";
     renderAvatars();
     renderModels();
@@ -450,6 +455,7 @@ export function openDigitalHumanCard(job, prefill) {
       renderModels();
     };
     voice.onchange = markModified;
+    framing.onchange = markModified;
     shape.onchange = function () { markModified(); updatePlan(); };
     model.onchange = markModified;
     script.oninput = function () {
@@ -488,7 +494,8 @@ export function openDigitalHumanCard(job, prefill) {
             if (mapped) {
               currentAvatar = uploaded.id;
               markModified();
-              message = "已选择人物「" + uploaded.name + "」";
+              hasResult = false;   // 新照片 = 新一轮生成意图，解除上轮结果的按钮锁定
+              message = "已选择人物「" + uploaded.name + "」，可点击生成";
             }
             renderAvatars();
             updateProviderState();
@@ -507,6 +514,7 @@ export function openDigitalHumanCard(job, prefill) {
   grid.appendChild(field("音色", voice));
   grid.appendChild(field("台词", script));
   grid.appendChild(field("画幅", shape));
+  grid.appendChild(field("取景", framing));
   grid.appendChild(field("提供方", provider));
   grid.appendChild(field("模型", model));
   card.appendChild(grid);
