@@ -30,8 +30,7 @@ await new Promise((resolve) => probe.close(resolve));
 const server = spawn("python3", [join(root, "tools", "hf_studio.py"), contract,
   "--serve", "--spec", specPath, "--port", String(port), "--no-sfx"], {
   stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK: "1",
-    XMEDIA_LIVETALKING_URL: "", XMEDIA_LIVETALKING_AVATARS: "" },
+  env: { ...process.env, XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK: "1" },
 });
 let serverLog = "";
 server.stdout.on("data", (chunk) => { serverLog += chunk; });
@@ -67,62 +66,26 @@ try {
   }
   assert(ready, "Studio 服务启动");
   browser = await launchChromium();
-  const legacyPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await legacyPage.route("**/api/digital-human/catalog", async (route) => {
-    const response = await route.fetch();
-    const catalog = await response.json();
-    catalog.providers = ["mock", "livetalking"];
-    catalog.allow_mock = false;
-    catalog.avatars = catalog.avatars.filter((avatar) => avatar.id === "presenter-01");
-    catalog.livetalking_avatar_ids = ["presenter-01"];
-    catalog.shapes = ["portrait", "circle", "wide"];
-    await route.fulfill({ response, json: catalog });
-  });
-  await legacyPage.goto(base, { waitUntil: "networkidle" });
-  await legacyPage.click("[data-human]");
-  await legacyPage.waitForSelector(".dh-avatar");
-  assert(await legacyPage.locator(".dh-preset").count() === 4,
-    "旧版 catalog 仍显示四个场景预设");
-  assert(await legacyPage.locator('[data-control="shape"] option').evaluateAll(
-    (options) => options.map((option) => option.value)).then((values) =>
-      ["16:9", "9:16", "1:1"].every((value) => values.includes(value))),
-  "旧版 catalog 的兼容画幅仍映射为标准选项");
-  assert(await legacyPage.locator('[data-control="provider"] option').evaluateAll(
-    (options) => options.map((option) => option.value)).then((values) =>
-      values.length === 1 && values[0] === "livetalking"),
-  "旧版 catalog 不把 Mock 占位 Provider 暴露为真实选项");
-  assert(await legacyPage.locator('[data-control="provider"]').inputValue() === "livetalking" &&
-    await legacyPage.locator(".dh-make").isDisabled(),
-  "未配置真实 Provider 时默认选择 LiveTalking 并禁用生成");
-  await legacyPage.click('[data-preset="product"]');
-  assert(await legacyPage.locator('[data-control="provider"]').inputValue() === "livetalking",
-    "套用场景预设不会把真实 Provider 切换成 Mock");
-  await legacyPage.close();
 
   const productionPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await productionPage.route("**/api/digital-human/catalog", async (route) => {
     const response = await route.fetch();
     const catalog = await response.json();
-    catalog.avatars = [{ id: "presenter-01", name: "主讲人 01", color: "#6d8bff" }];
-    catalog.providers = ["livetalking"];
+    catalog.providers = ["sadtalker"];
     catalog.allow_mock = false;
-    catalog.livetalking_configured = true;
-    catalog.livetalking_avatar_configured = true;
-    catalog.livetalking_avatar_ids = ["presenter-01"];
+    catalog.sadtalker_configured = true;
+    catalog.avatars = [{ id: "presenter-01", name: "主讲人 01", color: "#6d8bff" }];
     await route.fulfill({ response, json: catalog });
   });
   await productionPage.goto(base, { waitUntil: "networkidle" });
   await productionPage.click("[data-human]");
-  await productionPage.waitForSelector(".dh-avatar");
-  assert(await productionPage.locator(".dh-avatar").count() === 1 &&
-    !(await productionPage.locator(".dh-avatar").isDisabled()),
-  "生产模式只展示已配置的真实人物，不暴露空壳人物");
-  assert(await productionPage.locator('[data-control="provider"]').inputValue() === "livetalking",
-    "生产模式默认选择已配置的 LiveTalking");
-  await productionPage.click('[data-preset="course"]');
-  assert(await productionPage.locator(".dh-avatar.on").getAttribute("title") === "主讲人 01" &&
-    !(await productionPage.locator(".dh-make").isDisabled()),
-  "人物预设自动回退到可用真实人物且保持可生成");
+  await productionPage.waitForSelector(".dh-upload");
+  assert(await productionPage.locator('[data-control="provider"]').inputValue() === "sadtalker",
+    "生产模式默认选择 SadTalker");
+  assert(await productionPage.locator(".dh-avatar").count() === 0,
+    "SadTalker 过滤内置色块人物：无上传照片时不显示空壳人物");
+  assert(await productionPage.locator(".dh-make").isDisabled(),
+    "无上传照片时禁用生成");
   const productionUploadResponsePromise = productionPage.waitForResponse((response) =>
     response.url().endsWith("/api/digital-human/upload") &&
     response.request().method() === "POST");
@@ -136,20 +99,13 @@ try {
       "YGBgAAAABQABh6FO1AAAAABJRU5ErkJggg==", "base64"),
   });
   const productionUploadResponse = await productionUploadResponsePromise;
-  assert(productionUploadResponse.ok(), "已配置 Provider 时本地上传请求成功");
+  assert(productionUploadResponse.ok(), "本地上传请求成功");
   await productionPage.waitForFunction(() =>
+    document.querySelector(".dh-avatar") &&
     document.querySelector(".dh-status")?.textContent.includes("人物图片已保存"));
-  assert(await productionPage.locator(".dh-avatar").count() === 2,
-    "已配置 Provider 时上传人物仍可见并明确标注待映射");
-  const pendingAvatar = productionPage.locator(".dh-avatar").filter({ hasText: "生产上传人物" });
-  assert(await pendingAvatar.isDisabled() &&
-    (await pendingAvatar.textContent()).includes("待映射"),
-  "未映射的上传人物保持可见但不可伪装为可用");
-  assert(await productionPage.evaluate(() => {
-    const box = document.querySelector("#ask-msgs").getBoundingClientRect();
-    const status = document.querySelector(".dh-status").getBoundingClientRect();
-    return status.top >= box.top - 1 && status.bottom <= box.bottom + 1;
-  }), "上传结果提示位于面板可视区域");
+  assert(await productionPage.locator(".dh-avatar").count() === 1 &&
+    !(await productionPage.locator(".dh-make").isDisabled()),
+  "SadTalker 上传照片后立即可见并启用生成");
   const secondUploadResponsePromise = productionPage.waitForResponse((response) =>
     response.url().endsWith("/api/digital-human/upload") &&
     response.request().method() === "POST");
@@ -166,7 +122,7 @@ try {
   assert(secondUploadResponse.ok(), "连续上传人物请求成功");
   await productionPage.waitForFunction(() =>
     document.querySelector(".dh-status")?.textContent.includes("人物图片已保存"));
-  assert(await productionPage.locator(".dh-avatar").count() === 3 &&
+  assert(await productionPage.locator(".dh-avatar").count() === 2 &&
     await productionPage.locator(".dh-avatar").filter({ hasText: "AAA上传人物" }).count() === 1,
   "已有本地人物时仍显示本次上传而非排序最后的人物");
   await productionPage.close();
@@ -180,9 +136,10 @@ try {
   await page.goto(base, { waitUntil: "networkidle" });
   await page.click("[data-human]");
   await page.waitForSelector(".ask-human-card");
-  await page.waitForSelector(".dh-avatar");
+  await page.waitForSelector(".dh-upload");
   const initialAvatarCount = await page.locator(".dh-avatar").count();
-  assert(initialAvatarCount >= 3, "数字人任务卡片与人物库加载");
+  assert(initialAvatarCount === 0,
+    "数字人任务卡片加载且 SadTalker 模式下无上传照片时不显示空壳人物");
   const uploadResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith("/api/digital-human/upload") &&
     response.request().method() === "POST");
@@ -214,38 +171,38 @@ try {
   "画幅提供 HyperFrames 标准选项 16:9、9:16、1:1");
   assert(await page.locator('[data-control="provider"] option').evaluateAll(
     (options) => options.map((option) => option.value)).then((values) =>
-      values.length === 2 && values.includes("livetalking") && values.includes("mock")),
-  "提供方仅包含 LiveTalking 与显式 Mock");
+      values.length === 2 && values.includes("sadtalker") && values.includes("mock")),
+  "提供方仅包含 SadTalker 与显式 Mock");
   assert(await page.locator('[data-control="delivery"], [data-control="strength"], ' +
     '[data-control="movement"], [data-control="motion-prompt"], ' +
     '[data-control="remove-background"], [data-control="captions"], ' +
     '[data-control="emotions"], [data-control="gestures"], [data-control="resolution"]').count() === 0,
   "不再展示已移除提供方的无效表达与动作控件");
-  assert(await page.locator('[data-control="provider"]').inputValue() === "livetalking",
+  assert(await page.locator('[data-control="provider"]').inputValue() === "sadtalker",
     "默认选择真实 Provider 而不是 Mock");
   assert(await page.locator('[data-control="provider"] option[value="mock"]').textContent().then(
     (text) => text.includes("非真实数字人")),
   "测试模式下的 Mock 也明确标注为非真实数字人");
   assert(await page.locator('[data-control="model"] option').evaluateAll(
     (options) => options.map((option) => option.value)).then((values) =>
-      values.length === 2 && values.includes("wav2lip") && values.includes("musetalk")),
-  "模型仅展示 LiveTalking 支持的模型");
+      values.length === 2 && values.includes("sadtalker-256") && values.includes("sadtalker-512")),
+  "模型仅展示 SadTalker 支持的模型");
+  const piperFirstVoice = await page.locator('[data-control="voice"] option').first().getAttribute("value");
   const presets = [
-    ["product", "主讲人 01", "zh-CN-XiaoxiaoNeural", "9:16", "核心功能"],
-    ["course", "主讲人 02", "zh-CN-YunxiNeural", "16:9", "今天的课程"],
-    ["news", "主讲人 03", "zh-CN-XiaoyiNeural", "1:1", "本期资讯"],
-    ["welcome", "主讲人 01", "en-US-AriaNeural", "9:16", "Welcome!"],
+    ["product", "9:16", "核心功能"],
+    ["course", "16:9", "今天的课程"],
+    ["news", "1:1", "本期资讯"],
+    ["welcome", "9:16", "Welcome!"],
   ];
-  for (const [id, avatar, voice, shape, scriptText] of presets) {
+  for (const [id, shape, scriptText] of presets) {
     await page.click(`[data-preset="${id}"]`);
     const values = await page.locator(".dh-field select").evaluateAll(
       (selects) => Object.fromEntries(selects.map((select) =>
         [select.dataset.control, select.value])));
-    assert(await page.locator(".dh-avatar.on").getAttribute("title") === avatar &&
-      values.voice === voice && values.shape === shape && values.provider === "livetalking" &&
-      values.model === "wav2lip" &&
+    assert(values.voice === piperFirstVoice && values.shape === shape &&
+      values.provider === "sadtalker" && values.model === "sadtalker-256" &&
       (await page.locator('[data-control="script"]').inputValue()).includes(scriptText),
-    `${id} 预设完整回填人物、音色、台词与画幅且保留真实提供方和模型`);
+    `${id} 预设完整回填台词与画幅，音色回退到 Piper 本地音色并保留真实提供方和模型`);
   }
   await page.click('[data-preset="product"]');
   await page.fill('[data-control="script"]', "你好，这是数字人端到端测试。");

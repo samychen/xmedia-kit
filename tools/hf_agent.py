@@ -112,9 +112,9 @@ def validate_spec(spec, spec_dir=""):
                 raise AgentRejected(f"scenes[{i}].digital_human.script 不能为空")
             if len(human["script"]) > 1200:
                 raise AgentRejected(f"scenes[{i}].digital_human.script 超过 1200 字")
-            if human.get("provider") not in ("mock", "livetalking", "sadtalker"):
+            if human.get("provider") not in ("mock", "sadtalker"):
                 raise AgentRejected(f"scenes[{i}].digital_human.provider 无效")
-            for key in ("avatar_id", "livetalking_avatar", "voice", "model",
+            for key in ("avatar_id", "voice", "model",
                         "shape", "output"):
                 if key in human and not isinstance(human[key], str):
                     raise AgentRejected(f"scenes[{i}].digital_human.{key} 必须是字符串")
@@ -785,9 +785,9 @@ def handle(message, spec, spec_dir="", context=None, history=None,
                 r"^(?:请|帮我|给我|生成|制作|创建|添加|加入)?\s*"
                 r"(?:一个|一位|个)?\s*(?:AI\s*)?(?:数字人|虚拟人)\s*"
                 r"(?:视频|片段|镜头)?\s*", "", msg, flags=re.I).strip()
-        args = {"options": {"provider": "livetalking", "script": script,
-                            "avatar_id": "presenter-01", "voice": "zh-CN-XiaoxiaoNeural",
-                            "shape": "9:16", "model": "wav2lip"},
+        args = {"options": {"provider": "sadtalker", "script": script,
+                            "avatar_id": "presenter-01", "voice": "",
+                            "shape": "9:16", "model": "sadtalker-256"},
                 "auto_insert": True}
         return out("正在生成数字人片段；完成后会进入时间轴，可继续加字幕、模板和转场。",
                    action="digital_human", args=args,

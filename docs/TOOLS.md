@@ -344,7 +344,7 @@ hf_studio.py（浏览器编排）
   ├─ 注入 studio_ui.html（每请求读盘，刷新即生效）
   ├─ 注入预览驱动（Python f-string，改后必须重启服务）
   ├─ /api/* ──→ hf_tts / hf_asr / hf_import / hf_agent / hf_compose / html_bake
-  ├─ /api/digital-human/* ──→ hf_digital_human ──→ Mock / LiveTalking
+  ├─ /api/digital-human/* ──→ hf_digital_human ──→ Mock / SadTalker
   └─ build_preview_mix ──→ ffmpeg（服务端预混音，消除播放中途的 play()）
 ```
 
@@ -357,8 +357,7 @@ hf_studio.py（浏览器编排）
 | `hf_validate.py` | 116 | 契约 HTML 校验（硬门，0 errors 才放行）。协议兼容 HyperFrames | `xmedia validate/render`、`hf_studio`、`gallery_smoke` |
 | `hf_tts.py` | 213 | 旁白生成。`say`（macOS 离线）/ HTTP provider 可插拔，幂等复用（text 没变不重跑） | `xmedia tts/render`、`hf_studio /api/tts` |
 | `hf_studio.py` | 1802 | Studio 本地服务：静态 UI + `/preview` 注入 + `/api/{state,recompose,tts,bake,job,asr,import,import/undo,import/upload,thumbs,digital-human/*}` + `build_preview_mix` | `xmedia studio`、用户浏览器 |
-| `hf_digital_human.py` | 260+ | 数字人 Provider、人物库、参数校验、缓存与 Mock/LiveTalking 生成 | `hf_studio /api/digital-human/*` |
-| `hf_livetalking_session.mjs` | 180+ | LiveTalking WebRTC 会话与录音下载，供 Python Provider 调用 | `hf_digital_human` |
+| `hf_digital_human.py` | 300+ | 数字人 Provider（SadTalker 离线 / Mock）、人物库、参数校验、缓存与生成 | `hf_studio /api/digital-human/*` |
 | `hf_asr.py` | 431 | 语音 → 分段字幕。whisper.cpp / faster-whisper 可插拔（`auto` 链合并两份失败原因），SRT/VTT 零依赖降级 | `xmedia asr/import`、`hf_studio /api/asr` |
 | `hf_import.py` | 252 | 素材目录/单文件 → spec。ffprobe 实长、确定性排序、ASR 字幕按累计起点偏移、可选片尾卡 | `xmedia import`、`hf_studio /api/import` |
 | `hf_reference.py` | 240 | 参考视频 → 同节奏 spec 骨架（HF reference-video 本地弱化版）：ffmpeg 场景检测切镜头、逐镜缩略图对照表、可选 --asr 全局字幕段 | `xmedia reference` |

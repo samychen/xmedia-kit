@@ -403,7 +403,7 @@ filmstrip 立刻不同。旁白拟合时长的片段（有 `narration`）拒绝�
 | ASR 分段字幕 | `xmedia asr <media\|.srt\|.vtt> -o captions.json [--provider auto\|srt\|whisper\|fw]`；输出 `{segments:[{start,end,text}]}`，填进 spec `captions.segments` |
 | 素材自动导入 | `xmedia import <dir> -o spec.json [--asr] [--captions cap.srt] [--endcard] [--format 9:16]`；ffprobe 实长按文件名排序排时间轴 |
 | 自然语言编辑 | Studio 左栏「对话」主面板（Ctrl/⌘ + K 聚焦输入）或 `POST /api/agent`；规则引擎零配置（8 类高频指令），agent 走 `XMEDIA_AGENT_CMD` 任意 CLI / OpenAI 兼容 LLM |
-| AI 数字人 | Studio「AI 数字人」卡片：人物 / 音色 / 台词 / 画幅 / 模型 / Plan / Make → 异步生成并插入时间轴；LiveTalking 走本地 WebRTC；Mock 仅在显式测试开关下作为无声占位视频，产物统一为 `scenes[].video` |
+| AI 数字人 | Studio「AI 数字人」卡片：人物 / 音色 / 台词 / 画幅 / 模型 / Plan / Make → 异步生成并插入时间轴；SadTalker 单图离线推理（本地 TTS + 口型）；Mock 仅在显式测试开关下作为无声占位视频，产物统一为 `scenes[].video` |
 | MCP server | `xmedia mcp --studio-url http://127.0.0.1:8120`（stdio JSON-RPC，11 个 tools） |
 
 ### TTS provider（hf_tts.py）
@@ -475,7 +475,7 @@ say/网络）——`ctest -R hf_tts_smoke`。
 | content[] | array | `[]` | 子项（text/list 类型，每项 `{text}`）|
 | video | string | — | 实拍视频素材路径（相对 spec 目录或绝对路径）；生成 `<video class="scene-video" data-start/data-duration>`，画面由导出侧 FFmpeg 原生视频层供给，`visibility:hidden` 不进光栅（CEF OSR 的 `<video>` 不随 seek 重绘）。素材**自带音轨默认保留**并进导出混音与 Studio 预览混音（`muted` 只作用于页面元素，声音走音频管线）。素材导入见下方「素材自动导入」|
 | video_from | number | `0` | 源视频内起点（秒）：该场景从素材的第 `video_from` 秒开始取画面 / 音轨，写进 `<video data-media-start>`（与 `data-start` 同单位：秒）。片段切割的产物——后段 = 刀口偏移，0 时完全不发该属性（未切割的 spec 产物逐字节不变）|
-| digital_human | object | — | AI 数字人可重生成元数据：`provider`（`livetalking`；`mock` 仅测试模式）、`avatar_id`、`script`、`voice`、`shape`（`16:9` / `9:16` / `1:1`，兼容 `portrait` / `circle` / `wide`）、`model`、`job_id`、`output`；画面与音轨仍由 `video` 承载，Inspector 可重新打开配置并生成 |
+| digital_human | object | — | AI 数字人可重生成元数据：`provider`（`sadtalker`；`mock` 仅测试模式）、`avatar_id`、`script`、`voice`、`shape`（`16:9` / `9:16` / `1:1`，兼容 `portrait` / `circle` / `wide`）、`model`、`job_id`、`output`；画面与音轨仍由 `video` 承载，Inspector 可重新打开配置并生成 |
 | captions | array | — | **场景相对秒**的分段字幕 `[{start, end, text}]`；优先于顶层 `captions.segments`。有分段时不再渲染「旁白整段字幕」|
 | sfx | string | — | 场景级音效覆盖（覆盖关键词与类型默认）|
 | src | string | — | Lottie 本地 JSON 路径（相对 spec 目录或绝对路径）；仅 `lottie` 类型使用，禁止远程/脚本 URL |
@@ -715,30 +715,30 @@ Plan → Make` 配置并异步生成。内置产品主讲、课程讲解、
 MP4，Studio 顶部「导出」仍用于整片。Inspector 显示可重生成配置，点
 「修改配置并重新生成」可重新打开卡片。
 
-场景预设只回填人物、音色、台词、画幅，不会切换 Provider。未配置
-LiveTalking 时，卡片默认选中真实 Provider 并显示配置提示、禁用生成，
+场景预设只回填人物、音色、台词、画幅，不会切换 Provider。未部署
+SadTalker 引擎时，卡片默认选中真实 Provider 并显示部署提示、禁用生成，
 不会静默降级成 Mock。`provider: "mock"` 仅在设置
 `XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK=1` 后可用，FFmpeg 会生成确定性的无声占位视频，
-用于验证完整编辑闭环；它**不提供真实口型同步，也不是真实数字人**。接真实人物驱动时配置：
+用于验证完整编辑闭环；它**不提供真实口型同步，也不是真实数字人**。
+
+SadTalker 离线部署（默认 Provider，单张照片 → 语音 + 唇形 + 头部动作）：
 
 ```bash
-export XMEDIA_LIVETALKING_URL=http://127.0.0.1:8610
-export XMEDIA_LIVETALKING_AVATARS='{"presenter-01":"wav2lip256_avatar1","presenter-02":"wav2lip256_avatar2"}'
+git clone --depth 1 https://github.com/OpenTalker/SadTalker.git ~/.xmedia/engines/SadTalker
+python3 -m venv --without-pip ~/.xmedia/engines/sadtalker-venv   # 独立环境，不污染系统 Python
+# 在该环境安装 torch/requirements 并执行 scripts/download_models.sh 下载权重
+pip install piper-tts                                            # 本地 TTS（或使用 Piper 独立二进制）
 python3 tools/hf_studio.py out.html --serve --spec spec.json --port 8120
 ```
 
-`XMEDIA_LIVETALKING_AVATARS` 把 Studio 人物 ID 映射到 LiveTalking
-`data/avatars/` 下的目录 ID；上传人物也需先导入 LiveTalking，再用其
-`local-<hash>` ID 配置映射。适配器通过本地 Node/Playwright 建立 WebRTC，
-在 `/offer` 中传入 `avatar`，再调用 `/human`、`/record` 并下载 MP4。
-LiveTalking 的口型模型由服务启动参数 `--model` 固定，不能按会话切换，
-因此 Studio 的 Model 字段在 LiveTalking 模式下只作记录、选择器禁用。
-该路径需要可用的 Chromium/Chrome 与 GPU 环境；真实 LiveTalking 服务和
-模型需单独验收。LiveTalking 框架代码采用 Apache-2.0，但当前使用的开源
-Wav2Lip 模型及其生成结果仅限个人、研究和非商业用途；如需商业发布，须另行
-取得模型商业授权。发布到哔哩哔哩、微信视频号、抖音等平台时仍须遵守
-LiveTalking 要求的口型同步标识/水印；人物肖像、音色、数据集与模型权利
-也需分别获得授权。不能把框架开源等同于生成结果可无条件免费商用。
+环境变量：`XMEDIA_SADTALKER_HOME`（引擎目录，默认
+`~/.xmedia/engines/SadTalker`）、`XMEDIA_SADTALKER_PYTHON`（引擎解释器，默认
+`~/.xmedia/engines/sadtalker-venv/bin/python`）、`XMEDIA_PIPER_BIN`、
+`XMEDIA_PIPER_VOICES_DIR`（Piper 音色目录，默认 `~/.xmedia/engines/piper-voices`，
+放入 `*.onnx` + `.onnx.json` 即出现在音色列表）。SadTalker 推理在本地完成，
+不依赖任何在线服务；默认 256 渲染配合 GFPGAN 面部增强，Model 选
+`sadtalker-512` 可切 512 渲染。人物肖像与音色权利仍需分别获得授权，
+商用发布前须确认 SadTalker/权重许可与平台规范。
 
 数字人 spec 复用场景视频字段，只额外保存重生成元数据：
 
@@ -748,12 +748,12 @@ LiveTalking 要求的口型同步标识/水印；人物肖像、音色、数据�
   "duration": 6,
   "video": "assets/digital-human/<cache-key>.mp4",
   "digital_human": {
-    "provider": "livetalking",
-    "avatar_id": "presenter-01",
+    "provider": "sadtalker",
+    "avatar_id": "local-<hash>",
     "script": "你好，这是数字人片段。",
-    "voice": "zh-CN-XiaoxiaoNeural",
+    "voice": "zh_CN-huayan-medium",
     "shape": "9:16",
-    "model": "wav2lip",
+    "model": "sadtalker-256",
     "job_id": 0,
     "output": "assets/digital-human/<cache-key>.mp4"
   }

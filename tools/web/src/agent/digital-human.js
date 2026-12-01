@@ -45,7 +45,6 @@ var PRESETS = [
 
 var PROVIDER_LABELS = {
   mock: "Mock · 测试占位（非真实数字人）",
-  livetalking: "LiveTalking · 真人驱动",
   sadtalker: "SadTalker · 单图离线生成"
 };
 var SHAPE_LABELS = {
@@ -94,7 +93,6 @@ export function openDigitalHumanCard(job, prefill) {
   var initial = Object.assign({}, prefill || {}, (job && job.options) || {});
   var currentAvatar = initial.avatar_id || "presenter-01";
   var currentProvider = initial.provider && initial.provider !== "mock" ? initial.provider : "";
-  var pendingAvatarIds = [];
   var catalog = null;
   var generating = false;
   var hasResult = false;
@@ -115,10 +113,6 @@ export function openDigitalHumanCard(job, prefill) {
   function providerReady(value) {
     if (!catalog) return false;
     var name = value || currentProvider;
-    if (name === "livetalking") {
-      return !!(catalog.livetalking_configured && catalog.livetalking_avatar_configured &&
-        (!catalog.livetalking_avatar_ids || catalog.livetalking_avatar_ids.includes(currentAvatar)));
-    }
     if (name === "sadtalker") {
       return !!catalog.sadtalker_configured && String(currentAvatar).indexOf("local-") === 0;
     }
@@ -129,16 +123,9 @@ export function openDigitalHumanCard(job, prefill) {
     make.disabled = generating || hasResult || !providerReady();
   }
 
-  function availableAvatars(includePending) {
+  function availableAvatars() {
     if (!catalog) return [];
     var avatars = catalog.avatars || [];
-    if (currentProvider === "livetalking" && catalog.livetalking_configured &&
-        catalog.livetalking_avatar_ids) {
-      return avatars.filter(function (avatar) {
-        return catalog.livetalking_avatar_ids.includes(avatar.id) ||
-          (includePending && pendingAvatarIds.includes(avatar.id));
-      });
-    }
     if (currentProvider === "sadtalker") {
       return avatars.filter(function (avatar) {
         return String(avatar.id).indexOf("local-") === 0;
@@ -151,18 +138,9 @@ export function openDigitalHumanCard(job, prefill) {
     providerState.textContent = "";
     if (!catalog) return;
     if (!currentProvider) {
-      providerState.textContent = "未配置 LiveTalking，无法生成真实数字人";
+      providerState.textContent = "未配置可用的数字人 Provider";
     } else if (currentProvider === "mock") {
       providerState.textContent = "Mock 仅生成无声占位动画，不是真实数字人";
-    } else if (currentProvider === "livetalking") {
-      if (!catalog.livetalking_configured) {
-        providerState.textContent = "需配置 XMEDIA_LIVETALKING_URL";
-      } else if (!catalog.livetalking_avatar_configured) {
-        providerState.textContent = "需配置 XMEDIA_LIVETALKING_AVATARS 人物映射";
-      } else if (catalog.livetalking_avatar_ids &&
-                 !catalog.livetalking_avatar_ids.includes(currentAvatar)) {
-        providerState.textContent = "当前人物未配置 LiveTalking 映射，请选择已启用人物";
-      }
     } else if (currentProvider === "sadtalker") {
       if (!catalog.sadtalker_configured) {
         providerState.textContent = "需部署 SadTalker 引擎（~/.xmedia/engines/SadTalker + sadtalker-venv）";
@@ -177,8 +155,7 @@ export function openDigitalHumanCard(job, prefill) {
     var seconds = Math.max(2, Math.min(30, script.value.trim().length / 5 + 0.8));
     var source = !currentProvider ? "未配置真实生成服务" :
       currentProvider === "mock" ? "Mock 测试占位（无声，非真实数字人）" :
-        currentProvider === "sadtalker" ? "SadTalker 单图口型 + Piper 本地语音（离线）" :
-          "LiveTalking 真人口型与录音";
+        "SadTalker 单图口型 + Piper 本地语音（离线）";
     plan.textContent = "计划 · " + seconds.toFixed(1) + " 秒 · " +
       (SHAPE_LABELS[shape.value] || shape.value || "横屏 16:9") + " · " + source;
   }
@@ -238,24 +215,20 @@ export function openDigitalHumanCard(job, prefill) {
 
   function renderAvatars() {
     avatarGrid.replaceChildren();
-    var avatars = availableAvatars(true);
+    var avatars = availableAvatars();
     if (!avatars.some(function (avatar) { return avatar.id === currentAvatar; })) {
       currentAvatar = (avatars[0] || {}).id || "";
     }
     avatars.forEach(function (avatar) {
       var btn = node("button", "dh-avatar" +
         (avatar.id === currentAvatar ? " on" : ""));
-      var pending = pendingAvatarIds.includes(avatar.id) && currentProvider === "livetalking" &&
-        !(catalog.livetalking_avatar_ids || []).includes(avatar.id);
       btn.type = "button";
-      btn.disabled = pending;
-      btn.title = avatar.name + (pending ? "（待配置 LiveTalking 映射）" : "");
+      btn.title = avatar.name;
       var img = node("img");
       img.src = avatarUrl(avatar.id);
       img.alt = avatar.name;
       btn.appendChild(img);
       btn.appendChild(node("span", "", avatar.name));
-      if (pending) btn.appendChild(node("small", "dh-avatar-pending", "待映射"));
       btn.onclick = function () {
         currentAvatar = avatar.id;
         markModified();
@@ -266,7 +239,7 @@ export function openDigitalHumanCard(job, prefill) {
     });
     if (!avatars.length) {
       avatarGrid.appendChild(node("small", "dh-empty",
-        "暂无已配置的真实人物，请先配置 LiveTalking 人物映射"));
+        "暂无人物照片，请点击「上传人物」导入一张正面清晰的照片"));
     }
     var uploadRow = node("div", "dh-upload");
     uploadRow.appendChild(uploadBtn);
@@ -283,7 +256,7 @@ export function openDigitalHumanCard(job, prefill) {
     model.value = Array.from(model.options).some(function (option) {
       return option.value === preferred;
     }) ? preferred : (model.options[0] || {}).value || "";
-    model.disabled = currentProvider === "livetalking";
+    model.disabled = false;
     updateProviderState();
     updatePlan();
   }
@@ -509,14 +482,9 @@ export function openDigitalHumanCard(job, prefill) {
             }) || r.avatars[r.avatars.length - 1];
             var mapped = uploaded && (currentProvider === "mock" ||
               (currentProvider === "sadtalker" &&
-                String(uploaded.id).indexOf("local-") === 0) ||
-              (currentProvider === "livetalking" &&
-                (catalog.livetalking_avatar_ids || []).includes(uploaded.id)));
+                String(uploaded.id).indexOf("local-") === 0));
             catalog.avatars = r.avatars;
-            if (uploaded && !pendingAvatarIds.includes(uploaded.id)) {
-              pendingAvatarIds.push(uploaded.id);
-            }
-            var message = "人物图片已保存；当前提供方尚未配置该人物映射，暂不可生成";
+            var message = "人物图片已保存；当前提供方暂不可用该人物";
             if (mapped) {
               currentAvatar = uploaded.id;
               markModified();

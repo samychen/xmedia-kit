@@ -18,7 +18,7 @@ VOICES = ["zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural",
           "zh-CN-XiaoyiNeural", "en-US-AriaNeural"]
 SHAPES = ["16:9", "9:16", "1:1", "portrait", "circle", "wide"]
 UI_SHAPES = ["16:9", "9:16", "1:1"]
-MODELS = {"mock": ["mock-v1"], "livetalking": ["wav2lip", "musetalk"],
+MODELS = {"mock": ["mock-v1"],
           "sadtalker": ["sadtalker-256", "sadtalker-512"]}
 SADTALKER_DEFAULT_HOME = "~/.xmedia/engines/SadTalker"
 SADTALKER_DEFAULT_PYTHON = "~/.xmedia/engines/sadtalker-venv/bin/python"
@@ -37,27 +37,17 @@ def mock_allowed():
 
 def catalog(project_root):
     providers = ["sadtalker"]
-    # LiveTalking 仅在真实配置时显示，避免不可用的死选项（需要外部
-    # GPU 服务 + WebRTC + Playwright 浏览器内核，属可选实时能力）。
-    if livetalking_url():
-        providers.append("livetalking")
     if mock_allowed():
         providers.append("mock")
-    livetalking_ids = sorted(livetalking_avatar_map())
-    real_avatar_ids = set(livetalking_ids if livetalking_url() else [])
-    avatar_ids = None if mock_allowed() else real_avatar_ids
     sadtalker_voices = piper_voices()
     return {"providers": providers, "voices": VOICES,
-            "provider_voices": {"livetalking": VOICES, "mock": VOICES,
+            "provider_voices": {"mock": VOICES,
                                 "sadtalker": sadtalker_voices},
             "allow_mock": mock_allowed(),
             "shapes": UI_SHAPES, "models": MODELS,
             "sadtalker_configured": sadtalker_ready(),
             "sadtalker_voices": sadtalker_voices,
-            "livetalking_configured": bool(livetalking_url()),
-            "livetalking_avatar_configured": bool(livetalking_ids),
-            "livetalking_avatar_ids": livetalking_ids,
-            "avatars": list_avatars(project_root, avatar_ids)}
+            "avatars": list_avatars(project_root, None)}
 
 
 def sadtalker_home():
@@ -91,25 +81,6 @@ def piper_voices():
         return []
     return sorted(f[:-len(".onnx")] for f in os.listdir(vdir)
                   if f.endswith(".onnx"))
-
-
-def livetalking_url():
-    return os.environ.get("XMEDIA_LIVETALKING_URL", "").strip().rstrip("/")
-
-
-def livetalking_avatar_map():
-    raw = os.environ.get("XMEDIA_LIVETALKING_AVATARS", "").strip()
-    if not raw:
-        return {}
-    try:
-        value = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError("XMEDIA_LIVETALKING_AVATARS 必须是 JSON 对象") from exc
-    if not isinstance(value, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) and v.strip()
-            for k, v in value.items()):
-        raise ValueError("XMEDIA_LIVETALKING_AVATARS 必须是 Studio ID → LiveTalking ID 映射")
-    return {k: v.strip() for k, v in value.items()}
 
 
 def avatar_dir(project_root):
@@ -219,12 +190,6 @@ def normalize_options(opts, project_root):
     normalized = {"provider": provider, "avatar_id": avatar_id, "script": script,
                   "voice": voice, "shape": shape, "model": model,
                   "width": width, "height": height}
-    if provider == "livetalking":
-        avatar = livetalking_avatar_map().get(avatar_id)
-        if not avatar:
-            raise ValueError("请配置 XMEDIA_LIVETALKING_AVATARS，将 Studio 人物映射到 "
-                             "LiveTalking data/avatars 下的目录 ID")
-        normalized["livetalking_avatar"] = avatar
     return normalized
 
 
@@ -346,29 +311,6 @@ def generate_mock(opts, project_root, progress):
     return out, probe_duration(out)
 
 
-def generate_livetalking(opts, project_root, progress):
-    endpoint = livetalking_url()
-    if not endpoint:
-        raise RuntimeError("未配置 LiveTalking：请设置 XMEDIA_LIVETALKING_URL")
-    node = shutil.which("node")
-    helper = os.path.join(TOOLS_DIR, "hf_livetalking_session.mjs")
-    if not node or not os.path.isfile(helper):
-        raise RuntimeError("LiveTalking 适配需要 node 与 Playwright 浏览器")
-    out_dir = os.path.join(project_root, "assets", "digital-human")
-    os.makedirs(out_dir, exist_ok=True)
-    out = os.path.join(out_dir, cache_key(opts) + ".mp4")
-    progress(8, "连接 LiveTalking 并建立 WebRTC 会话")
-    cmd = [node, helper, "--endpoint", endpoint, "--out", out,
-           "--script", opts["script"], "--voice", opts["voice"],
-           "--avatar", opts["livetalking_avatar"]]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900,
-                          env=_ff_env())
-    if proc.returncode != 0 or not os.path.isfile(out):
-        raise RuntimeError("LiveTalking 生成失败：" +
-                           (proc.stderr or proc.stdout).strip()[-500:])
-    return out, probe_duration(out)
-
-
 def generate_sadtalker(opts, project_root, progress):
     home = sadtalker_home()
     engine_py = sadtalker_python()
@@ -433,7 +375,7 @@ def generate(opts, project_root, progress=lambda _p, _s: None):
     elif opts["provider"] == "sadtalker":
         out, duration = generate_sadtalker(opts, project_root, progress)
     else:
-        out, duration = generate_livetalking(opts, project_root, progress)
+        raise ValueError("不支持的数字人 Provider：" + str(opts["provider"]))
     _fit_video_aspect(out, opts["width"], opts["height"], progress)
     duration = probe_duration(out)
     progress(100, "数字人视频已生成")
