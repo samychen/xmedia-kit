@@ -32,10 +32,9 @@ export function impOpen(on) {
   $("imp-undo").title = st.can_undo
     ? "把时间轴恢复到上一次导入之前（" + (st.undo_label || "") + "）"
     : "暂无可撤销的导入";
-  $("imp-foot-hint").textContent = st.spec_dir
-    ? "默认只保留本次导入的素材；勾选「追加到当前时间轴」则接在末尾。spec 目录：" +
-      st.spec_dir
-    : "默认只保留本次导入的素材（清空时间轴重来）；勾选「追加到当前时间轴」则接在末尾";
+  $("imp-foot-hint").textContent =
+    "默认追加到当前时间轴（保留现有场景）；取消勾选「追加到当前时间轴」才会替换并清空现有场景，可用「撤销导入」恢复。" +
+    (st.spec_dir ? " spec 目录：" + st.spec_dir : "");
   setTimeout(function () {
     try { (impMode === "dir" ? $("imp-dir") : $("imp-drop")).focus(); }
     catch (e) { /* 焦点失败不影响导入 */ }
@@ -99,7 +98,7 @@ export function impUpload() {
 }
 export function impRun() {
   if (impBusy) return;
-  var append = !$("imp-replace").checked;   // 默认追加（保留现有），显式勾选才替换
+  var append = $("imp-append").checked;   // 勾选"追加到当前时间轴"则保留现有，否则替换
   var opts = {
     format: $("imp-format").value,
     asr: $("imp-asr").checked,
