@@ -1,13 +1,13 @@
   /* ---------- 底部时间轴（NLE 风格） ---------- */
   .dock { height: 296px; flex: none; display: flex; flex-direction: column;
-          background: #101018; border-top: 1px solid var(--line);
+          background: var(--panel); margin: 0 8px 8px; border-radius: 16px;
+          overflow: hidden; box-shadow: 0 1px 3px rgba(40, 35, 30, .08);
           transition: height .18s ease; }
   .dock.collapsed { height: 34px; }
   .dock.collapsed .tl-toolbar, .dock.collapsed #timeline,
   .dock.collapsed #log { display: none; }
   .tl-toolbar { height: 30px; flex: none; display: flex; align-items: center;
-                gap: 7px; padding: 0 10px; background: #14141e;
-                border-top: 1px solid var(--line);
+                gap: 7px; padding: 0 10px; background: var(--panel2);
                 border-bottom: 1px solid var(--line); }
   .tl-toolbar .sp { flex: 1; }
   .tl-toolbar .sep { width: 1px; height: 15px; background: var(--line2);
@@ -19,15 +19,15 @@
                     cursor: pointer; }
   .tl-toolbar .hint { font-size: 10.5px; }
   .tl-toolbar .tc { font: 11.5px ui-monospace, Menlo, monospace;
-    color: #9fc0ff; background: #0d1224; border: 1px solid #2a3a68;
-    padding: 3px 8px; border-radius: 5px; font-variant-numeric: tabular-nums; }
+    color: var(--acc-ink); background: #06231a; border: 1px solid var(--acc-line);
+    padding: 3px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
   .dock-head { height: 34px; flex: none; display: flex; align-items: center;
                gap: 10px; padding: 0 12px; }
   .dock-head .cap { font-size: 10.5px; letter-spacing: .9px;
                     color: var(--dim); text-transform: uppercase; }
   #tlabel { font: 11.5px ui-monospace, Menlo, monospace;
             color: var(--ink); background: var(--panel2); padding: 3px 9px;
-            border-radius: 6px; font-variant-numeric: tabular-nums; }
+            border-radius: 8px; font-variant-numeric: tabular-nums; }
   .hint { color: var(--dim); font-size: 11px; }
   .dock-head .sp { flex: 1; }
   #timeline { position: relative; flex: 1; overflow: hidden; min-height: 0;
@@ -35,52 +35,52 @@
   body.tl-dragging { user-select: none; }
   body.tl-dragging iframe { pointer-events: none !important; }
   .tl-scroll { position: absolute; inset: 0; overflow: auto; }
-  .tl-scroll { scrollbar-color: #34344c #0d0d14;
+  .tl-scroll { scrollbar-color: var(--line2) var(--bg);
                scrollbar-width: thin; }
   .tl-scroll::-webkit-scrollbar { width: 9px; height: 9px; }
-  .tl-scroll::-webkit-scrollbar-thumb { background: #34344c;
-                                        border-radius: 5px; }
-  .tl-scroll::-webkit-scrollbar-track { background: #0d0d14; }
-  .tl-grid { position: relative; min-height: 100%; background: #101018; }
-  .tl-row { display: flex; border-bottom: 1px solid #1d1d2a; }
-  .tl-row.ruler-row { height: 26px; background: #171722; }
+  .tl-scroll::-webkit-scrollbar-thumb { background: var(--line2);
+                                        border-radius: 8px; }
+  .tl-scroll::-webkit-scrollbar-track { background: var(--bg); }
+  .tl-grid { position: relative; min-height: 100%; background: var(--bg); }
+  .tl-row { display: flex; border-bottom: 1px solid var(--line); }
+  .tl-row.ruler-row { height: 26px; background: var(--panel); }
   .tl-row.v-scene { height: 48px; }
   .tl-row.v-caption { height: 26px; }
   .tl-row.v-audio { height: 36px; }
   .tl-head { position: sticky; left: 0; z-index: 9; width: 150px;
-    flex: none; background: #1b1b26; border-right: 1px solid #343446;
+    flex: none; background: var(--panel2); border-right: 1px solid var(--line2);
     padding: 0 8px; display: flex; flex-direction: column;
     justify-content: center; gap: 2px; cursor: default; }
   .tl-row.ruler-row .tl-head { z-index: 11; }
   .tl-head .h-name { display: flex; align-items: center; gap: 6px;
-    font-size: 11px; color: #dedeea; white-space: nowrap; }
+    font-size: 11px; color: var(--dim); white-space: nowrap; }
   .tl-head .h-sub { font: 9.5px ui-monospace, Menlo, monospace;
     color: var(--dim); padding-left: 19px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
-  .tl-head .eye { cursor: pointer; color: #9fc0ff; font-size: 11px;
+  .tl-head .eye { cursor: pointer; color: var(--acc-ink); font-size: 11px;
     width: 12px; text-align: center; }
   .tl-head .dis { color: #6a6a82; font-size: 9px; }
   .tl-head .h-val { margin-left: auto; font: 10px ui-monospace, Menlo,
     monospace; color: var(--dim); }
   .tl-row.off .clip { visibility: hidden; }
-  .tl-row.off .h-name { color: #62627a; }
-  .tl-row.off .h-name .eye { color: #62627a; }
-  .tl-lane { position: relative; flex: none; background: #111119;
-    background-image: linear-gradient(90deg, rgba(255,255,255,.018) 1px,
+  .tl-row.off .h-name { color: var(--dim); }
+  .tl-row.off .h-name .eye { color: var(--dim); }
+  .tl-lane { position: relative; flex: none; background: #f7f5f2;
+    background-image: linear-gradient(90deg, rgba(0,0,0,.03) 1px,
                                       transparent 1px); }
-  .tl-row.ruler-row .tl-lane { background: #171722;
+  .tl-row.ruler-row .tl-lane { background: var(--panel);
                                background-image: none; }
-  .tl-row.alt .tl-lane { background-color: #13131e; }
+  .tl-row.alt .tl-lane { background-color: #f1eeea; }
   .tl-ruler { position: relative; height: 100%; cursor: ew-resize; }
   .tl-ruler .minor { position: absolute; bottom: 0; height: 6px;
                      border-left: 1px solid #33334a; }
   .tl-ruler .major { position: absolute; top: 0; height: 100%;
-    border-left: 1px solid #454560; padding-left: 5px;
-    font: 9.5px ui-monospace, Menlo, monospace; color: #9a9ab2;
+    border-left: 1px solid var(--line); padding-left: 5px;
+    font: 9.5px ui-monospace, Menlo, monospace; color: var(--dim);
     line-height: 24px; }
-  .clip { position: absolute; top: 3px; bottom: 3px; border-radius: 4px;
-    overflow: hidden; border: 1px solid rgba(255,255,255,.16);
-    cursor: grab; color: #f2f2fa; touch-action: none; }
+  .clip { position: absolute; top: 3px; bottom: 3px; border-radius: 8px;
+    overflow: hidden; border: 1px solid rgba(0,0,0,.12);
+    cursor: grab; color: var(--ink); touch-action: none; }
   .clip.locked { cursor: default; }
   .clip.scene { cursor: grab; }
   .clip.scene:active { cursor: grabbing; }
@@ -89,10 +89,10 @@
     padding: 0 6px; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
   .clip .cap .dur { float: right; margin-left: 8px; opacity: .82; }
-  .clip.scene { background: #17233e; border-color: #3f63b0; }
-  .clip.scene .cap { background: linear-gradient(180deg, #3c7ad9, #2b5cb0); }
-  .clip.scene.sel { border-color: #a8c4ff; z-index: 3;
-    box-shadow: 0 0 0 1px #a8c4ff inset, 0 0 14px rgba(109,139,255,.45); }
+  .clip.scene { background: #dbeafe; border-color: #93c5fd; }
+  .clip.scene .cap { background: linear-gradient(180deg, #bfdbfe, #93c5fd); }
+  .clip.scene.sel { border-color: var(--acc-ink); z-index: 3;
+    box-shadow: 0 0 0 1px var(--acc-ink) inset, 0 0 14px var(--acc-75); }
   .clip.scene.joined-left { border-left-width: 0; border-top-left-radius: 0;
     border-bottom-left-radius: 0; }
   .clip.scene.joined-right { border-right-width: 0; border-top-right-radius: 0;
@@ -103,8 +103,8 @@
     background: repeating-linear-gradient(135deg, rgba(110,231,183,.34) 0 3px,
       rgba(110,231,183,.08) 3px 6px); box-shadow: 0 0 8px rgba(110,231,183,.28); }
   .tl-overlap .fx-badge { position: absolute; left: 2px; top: 2px;
-    padding: 0 3px; border-radius: 3px; background: #123c32;
-    color: #b8ffe7; font: 8.5px/12px ui-monospace, Menlo, monospace;
+    padding: 0 3px; border-radius: 6px; background: #d1fae5;
+    color: #065f46; font: 8.5px/12px ui-monospace, Menlo, monospace;
     white-space: nowrap; }
   /* 程序化 filmstrip：按场景 bg / 类型生成连续"画面帧"。 */
   .strip { position: absolute; left: 0; right: 0; top: 14px; bottom: 0;
@@ -130,7 +130,7 @@
   .strip .fr.list::after { left: 10%; right: 42%; }
   .strip .fr.quote::before { left: 20%; right: 20%; top: 26%; }
   /* 视频缩略图条：覆盖在 .strip 区域，铺成连续帧。 */
-  .strip.vid { background: #0b0b12; gap: 0; padding: 0; }
+  .strip.vid { background: #e9e6e1; gap: 0; padding: 0; }
   .strip.vid .tb { flex: 1 1 0; min-width: 0; height: 100%;
     object-fit: cover; display: block; border-right: 1px solid rgba(0,0,0,.5); }
   .strip.vid .tb:last-child { border-right: 0; }
@@ -138,21 +138,21 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; color: #8a8aa0; background: rgba(0,0,0,.35); }
   .clip.scene .cap { z-index: 2; }
-  .clip.caption { background: #5c3c17; border-color: #b8792c;
+  .clip.caption { background: #fef3c7; border-color: #f0a92a;
     font-size: 10px; line-height: 20px; padding: 0 6px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .clip.caption .cap { background: linear-gradient(180deg, #b4762a, #8a571d);
+  .clip.caption .cap { background: linear-gradient(180deg, #fde68a, #fcd34d);
                        height: 100%; line-height: 20px; }
   .clip.caption.sel { border-color: #ffd28a;
     box-shadow: inset 0 0 0 1px rgba(255, 210, 138, .7); }
   .clip.caption .cap-del { position: absolute; right: 1px; top: 50%;
     transform: translateY(-50%); width: 15px; height: 15px; line-height: 14px;
-    text-align: center; border-radius: 3px; background: rgba(0, 0, 0, .5);
+    text-align: center; border-radius: 6px; background: rgba(0, 0, 0, .5);
     color: #ffd9a0; font-size: 11px; cursor: pointer; display: none; z-index: 3; }
   .clip.caption:hover .cap-del, .clip.caption.sel .cap-del { display: block; }
   .clip.caption .cap-del:hover { background: #c0392b; color: #fff; }
-  .clip.audio { background: #123826; border-color: #2c8f5d; }
-  .clip.audio .cap { background: rgba(19, 92, 54, .9); }
+  .clip.audio { background: #d1fae5; border-color: #34d399; }
+  .clip.audio .cap { background: rgba(167, 243, 208, .92); }
   .clip.audio .wave { position: absolute; left: 0; right: 0;
                       top: 14px; bottom: 0; }
   .clip.audio .wave svg { display: block; width: 100%; height: 100%; }
@@ -168,7 +168,7 @@
   .clip .trim::after { content: ""; width: 2.5px; height: 18px; border-radius: 2px;
     background: rgba(255,255,255,.28); transition: background .12s, height .12s; }
   .clip:hover .trim::after, .clip.sel .trim::after { background: rgba(210,226,255,.78); }
-  .clip .trim:hover { background: rgba(109,139,255,.28); }
+  .clip .trim:hover { background: var(--acc-75); }
   .clip .trim:hover::after, .clip .trim.active::after { background: #fff; height: 26px; }
   /* 红色播放头贯穿标尺与所有轨道（参考 NLE）。位置用 transform 推进，
      走合成层，避免每帧改 left 触发时间轴整块重排。 */
@@ -183,7 +183,7 @@
     background: #ff5f4d; pointer-events: auto; cursor: ew-resize; }
   #playhead .ph-tc { position: absolute; top: 13px; left: 7px;
     font: 9.5px ui-monospace, Menlo, monospace; color: #fff;
-    background: #b93b2c; padding: 1px 5px; border-radius: 3px;
+    background: #b93b2c; padding: 1px 5px; border-radius: 6px;
     white-space: nowrap; }
   /* ---------- 时间轴区间：选区外压暗、选区内原色 ---------- */
   #tl-dim-l, #tl-dim-r { position: absolute; top: 26px; bottom: 0; z-index: 5;
@@ -192,24 +192,24 @@
     pointer-events: none; background: rgba(140, 170, 255, .045);
     border-left: 1px solid rgba(159, 192, 255, .85);
     border-right: 1px solid rgba(159, 192, 255, .85);
-    box-shadow: inset 0 0 22px rgba(109, 139, 255, .13); }
+    box-shadow: inset 0 0 22px var(--acc-75); }
   #tl-range-ruler { position: absolute; top: 0; height: 26px; z-index: 6;
-    pointer-events: none; background: rgba(109, 139, 255, .2);
+    pointer-events: none; background: var(--acc-75);
     border-left: 1px solid rgba(159, 192, 255, .9);
     border-right: 1px solid rgba(159, 192, 255, .9); }
   .tl-ih { position: absolute; top: 0; bottom: 0; width: 12px; z-index: 7;
     cursor: ew-resize; }
   .tl-ih::before { content: ""; position: absolute; top: 0; bottom: 0;
-    left: 4px; width: 3px; border-radius: 2px; background: #9fc0ff;
-    box-shadow: 0 0 9px rgba(109, 139, 255, .75); }
+    left: 4px; width: 3px; border-radius: 2px; background: var(--acc-ink);
+    box-shadow: 0 0 9px var(--acc-75); }
   .tl-ih::after { content: ""; position: absolute; top: 0; left: 0;
     width: 11px; height: 13px; border-radius: 2px 2px 5px 5px;
-    background: #9fc0ff; }
+    background: var(--acc-ink); }
   .tl-ih:hover::before { background: #fff; }
   .tl-ih:hover::after { background: #fff; }
   .tl-ih .tc { position: absolute; top: 15px; font: 9px ui-monospace, Menlo,
-      monospace; color: #0d1122; background: #9fc0ff; padding: 0 4px;
-      border-radius: 3px; white-space: nowrap; }
+      monospace; color: #06231a; background: var(--acc-ink); padding: 0 4px;
+      border-radius: 6px; white-space: nowrap; }
   .tl-ih.left .tc { left: 7px; }
   .tl-ih.right .tc { right: 7px; }
   #timeline.range-mode, #timeline.range-mode .tl-row .tl-lane {
@@ -217,12 +217,12 @@
   #timeline.marquee-mode, #timeline.marquee-mode .tl-row .tl-lane {
     cursor: crosshair; }
   .tl-marquee { position: fixed; z-index: 9998; pointer-events: none;
-    border: 1px solid #9fc0ff; background: rgba(109, 139, 255, .16);
+    border: 1px solid var(--acc-ink); background: var(--acc-75);
     box-shadow: 0 0 0 1px rgba(13, 17, 34, .65) inset; }
   .tl-range-box { display: inline-flex; align-items: center; gap: 3px;
-    padding: 1px 4px; border-radius: 5px;
-    background: rgba(109, 139, 255, .16);
-    border: 1px solid rgba(109, 139, 255, .45); }
+    padding: 1px 4px; border-radius: 8px;
+    background: var(--acc-75);
+    border: 1px solid var(--acc-75); }
   .tl-range-box[hidden] { display: none; }
   .tl-range-box .tc { font-size: 10.5px; padding: 0 3px; background: none;
     color: #cfd9ff; font-variant-numeric: tabular-nums; }
@@ -238,13 +238,13 @@
 /* 拖拽重排/跨轨/裁剪：跟随浮层 + 目标轨高亮 + 磁吸竖线 + 气泡 HUD */
 .clip.dragging { opacity: .82; z-index: 20; pointer-events: none !important;
   cursor: grabbing; box-shadow: 0 10px 28px rgba(0, 0, 0, .6), 0 0 0 1.5px var(--acc); }
-.tl-row.drop-target .tl-lane { background-color: rgba(109, 139, 255, .12) !important;
-  box-shadow: inset 0 0 0 1px rgba(109, 139, 255, .45); }
+.tl-row.drop-target .tl-lane { background-color: var(--acc-75) !important;
+  box-shadow: inset 0 0 0 1px var(--acc-75); }
 .drop-line { position: absolute; top: 1px; bottom: 1px; width: 3px;
   background: var(--acc); z-index: 12; border-radius: 2px;
   box-shadow: 0 0 8px var(--acc); pointer-events: none; }
-.clip-ghost { position: absolute; top: 3px; bottom: 3px; border-radius: 4px;
-  border: 1.5px dashed #8cb0ff; background: rgba(109, 139, 255, .16);
+.clip-ghost { position: absolute; top: 3px; bottom: 3px; border-radius: 6px;
+  border: 1.5px dashed var(--acc-ink); background: var(--acc-75);
   z-index: 11; pointer-events: none; }
 #tl-snap-guide { position: absolute; top: 26px; bottom: 0; width: 1.5px;
   background: #6ee7b7; box-shadow: 0 0 8px rgba(110, 231, 183, .75);
@@ -252,7 +252,7 @@
 #tl-snap-guide.playhead { background: #ff7e6b;
   box-shadow: 0 0 8px rgba(255, 126, 107, .85); }
 #tl-drag-hud { position: fixed; z-index: 9999; pointer-events: none;
-  display: none; padding: 3px 8px; border-radius: 5px;
+  display: none; padding: 3px 8px; border-radius: 8px;
   background: rgba(15, 18, 30, .94); color: #eef3ff;
   border: 1px solid rgba(159, 192, 255, .5);
   box-shadow: 0 4px 14px rgba(0, 0, 0, .55);
@@ -264,12 +264,12 @@
 
 /* 新轨道插入区（HF "+ New track" 同款）：场景轨末尾、字幕/音频之前的虚线投放位 */
 .tl-row.new-track-row { height: 34px; border-bottom: 1px dashed #2a2a3d; }
-.tl-row.new-track-row .tl-head { background: #101018; }
+.tl-row.new-track-row .tl-head { background: var(--bg); }
 .tl-row.new-track-row .h-name { color: #6f7fae; font-size: 11px; }
-.tl-row.new-track-row .h-name .dis { color: #8cb0ff; }
+.tl-row.new-track-row .h-name .dis { color: var(--acc-ink); }
 .tl-row.new-track-row .h-sub { color: #4a4a63; }
 .new-track-lane { box-shadow: inset 0 0 0 1px dashed #2f2f47;
-  background: repeating-linear-gradient(45deg, #101019, #101019 8px, #13131f 8px, #13131f 16px); }
+  background: repeating-linear-gradient(45deg, var(--panel), var(--panel) 8px, var(--panel) 8px, var(--panel) 16px); }
 .new-track-lane .lane-hint { color: rgba(140, 176, 255, .5); }
 body.tl-dragging .new-track-lane { box-shadow: inset 0 0 0 1.5px dashed rgba(140, 176, 255, .6); }
 body.tl-dragging .new-track-lane .lane-hint { color: rgba(140, 176, 255, .85); }
@@ -278,10 +278,10 @@ body.tl-dragging .new-track-lane .lane-hint { color: rgba(140, 176, 255, .85); }
 .tl-add-end { position: absolute; top: 50%; transform: translateY(-50%);
   width: 20px; height: 20px; padding: 0; z-index: 6;
   display: flex; align-items: center; justify-content: center;
-  border: 1px dashed #3a3a55; border-radius: 6px;
-  background: #14141f; color: #8cb0ff; font-size: 13px; line-height: 1;
+  border: 1px dashed #3a3a55; border-radius: 8px;
+  background: var(--panel2); color: var(--acc-ink); font-size: 13px; line-height: 1;
   cursor: pointer; opacity: .6; transition: opacity .12s, border-color .12s; }
-.tl-add-end:hover { opacity: 1; border-color: #8cb0ff; border-style: solid; }
+.tl-add-end:hover { opacity: 1; border-color: var(--acc-ink); border-style: solid; }
 
 /* 时间轴底部添加引导（HF 空轨生成提示同款语义） */
 /* 醒目提示：切割被拒等操作反馈，复用 tl-hint 区域，4 秒后恢复。 */
@@ -306,3 +306,14 @@ body.tl-dragging .new-track-lane .lane-hint { color: rgba(140, 176, 255, .85); }
    启动浏览器原生拖拽（mouse 手势死亡 → 松手 drop 误开导入面板） */
 .clip, .clip img, .clip * { -webkit-user-drag: none; user-select: none; }
 .clip img { draggable: false; }
+
+/* ---------- 深色主题：时间轴片段/轨道回到深底配色（浅色主题为浅卡片） ---------- */
+:root[data-theme="dark"] .tl-lane { background: #111119; }
+:root[data-theme="dark"] .tl-row.alt .tl-lane { background: #13131e; }
+:root[data-theme="dark"] .strip.vid { background: #0b0b12; }
+:root[data-theme="dark"] .clip.scene { background: #17233e; border-color: #3f63b0; }
+:root[data-theme="dark"] .clip.scene .cap { background: linear-gradient(180deg, #3c7ad9, #2b5cb0); }
+:root[data-theme="dark"] .clip.caption { background: #5c3c17; border-color: #b8792c; }
+:root[data-theme="dark"] .clip.caption .cap { background: linear-gradient(180deg, #b4762a, #8a571d); }
+:root[data-theme="dark"] .clip.audio { background: #123826; border-color: #2c8f5d; }
+:root[data-theme="dark"] .clip.audio .cap { background: rgba(19, 92, 54, .9); }

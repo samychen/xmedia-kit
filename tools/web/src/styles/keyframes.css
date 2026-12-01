@@ -7,7 +7,7 @@
   .kf-sub { font-size: 9.5px; color: var(--dim); }
   .kf-curve { display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
     padding: 8px; background: var(--panel2); border: 1px solid var(--line);
-    border-radius: 7px; }
+    border-radius: 9px; }
   .kf-curve svg { flex: 1; height: 64px; min-width: 0; }
   .kf-grid { stroke: var(--line2); stroke-width: 1; fill: none; }
   .kf-line { stroke: var(--acc); stroke-width: 2; fill: none;
@@ -15,44 +15,44 @@
   .kf-each { display: flex; flex-direction: column; gap: 4px; width: 118px; flex: none; }
   .kf-each > span { font-size: 9.5px; color: var(--dim); }
   .kf-each select { width: 100%; background: var(--panel); color: var(--ink);
-    border: 1px solid var(--line); border-radius: 5px; padding: 4px 5px;
+    border: 1px solid var(--line); border-radius: 8px; padding: 4px 5px;
     font-size: 10.5px; outline: 0; }
   .kf-each select:focus { border-color: var(--acc); }
   .kf-rows { display: flex; flex-direction: column; gap: 7px; }
   .kf-row { background: var(--panel2); border: 1px solid var(--line);
-    border-radius: 7px; padding: 7px; }
+    border-radius: 9px; padding: 7px; }
   .kf-row-head { display: flex; align-items: flex-end; gap: 7px; }
   .kf-num { width: 18px; height: 22px; flex: none; display: flex;
     align-items: center; justify-content: center; font-size: 10px;
-    color: var(--acc); background: rgba(109, 139, 255, .12);
-    border-radius: 5px; font-variant-numeric: tabular-nums; }
+    color: var(--acc); background: var(--acc-75);
+    border-radius: 8px; font-variant-numeric: tabular-nums; }
   .kf-pct { display: flex; flex-direction: column; gap: 3px; width: 72px; flex: none; }
   .kf-pct > span, .kf-ease > span { font-size: 9.5px; color: var(--dim); }
   .kf-pct input { width: 100%; background: var(--panel); color: var(--ink);
-    border: 1px solid var(--line); border-radius: 5px; padding: 3px 5px;
+    border: 1px solid var(--line); border-radius: 8px; padding: 3px 5px;
     font-size: 10.5px; outline: 0; font-variant-numeric: tabular-nums; }
   .kf-pct input:disabled { opacity: .5; }
   .kf-ease { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
   .kf-ease select { width: 100%; background: var(--panel); color: var(--ink);
-    border: 1px solid var(--line); border-radius: 5px; padding: 3px 5px;
+    border: 1px solid var(--line); border-radius: 8px; padding: 3px 5px;
     font-size: 10.5px; outline: 0; }
   .kf-del { width: 22px; height: 22px; flex: none; margin-bottom: 1px;
     background: transparent; color: var(--dim); border: 1px solid var(--line);
-    border-radius: 5px; cursor: pointer; font-size: 14px; line-height: 1; }
+    border-radius: 8px; cursor: pointer; font-size: 14px; line-height: 1; }
   .kf-del:hover { color: var(--warn); border-color: var(--warn); }
   .kf-channels { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 7px;
     margin-top: 7px; }
   .kf-ch { display: flex; align-items: center; gap: 5px; }
   .kf-ch > span { font-size: 9.5px; color: var(--dim); width: 48px; flex: none; }
   .kf-ch input { flex: 1; min-width: 0; background: var(--panel); color: var(--ink);
-    border: 1px solid var(--line); border-radius: 5px; padding: 3px 5px;
+    border: 1px solid var(--line); border-radius: 8px; padding: 3px 5px;
     font-size: 10.5px; outline: 0; font-variant-numeric: tabular-nums; }
   .kf-ch input:focus, .kf-ease select:focus, .kf-pct input:focus {
     border-color: var(--acc); }
   .kf-actions { display: flex; gap: 7px; margin-top: 9px; }
   .kf-actions button { flex: 1; padding: 5px 7px; font-size: 10.5px;
-    border-radius: 6px; cursor: pointer; }
-  #kf-add { background: rgba(109, 139, 255, .12); color: var(--acc);
+    border-radius: 8px; cursor: pointer; }
+  #kf-add { background: var(--acc-75); color: var(--acc);
     border: 1px solid var(--acc); }
   #kf-clear { background: transparent; color: var(--dim); border: 1px solid var(--line); }
   #kf-clear:hover { color: var(--warn); border-color: var(--warn); }

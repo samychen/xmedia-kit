@@ -7,7 +7,7 @@
                max-width: calc(100vw - 32px); height: min(680px, 94vh); max-height: min(760px, 94vh);
                flex-direction: column;
                background: var(--panel); border: 1px solid var(--line2);
-               border-radius: 14px; box-shadow: 0 28px 90px rgba(0,0,0,.68);
+               border-radius: 16px; box-shadow: 0 28px 90px rgba(0,0,0,.68);
                overflow: hidden; }
   #imp-panel:not([open]) { display: none; }
   #imp-panel[open] { display: block; }
@@ -22,14 +22,14 @@
                height: min(560px, 94vh);
                flex-direction: column;
                background: var(--panel); border: 1px solid var(--line2);
-               border-radius: 14px; box-shadow: 0 28px 90px rgba(0,0,0,.68);
+               border-radius: 16px; box-shadow: 0 28px 90px rgba(0,0,0,.68);
                overflow: hidden; }
   #exp-panel:not([open]) { display: none; }
   #exp-panel[open] { display: block; }
   #exp-head { flex: none; display: flex; align-items: center; gap: 10px;
               padding: 13px 16px; border-bottom: 1px solid var(--line);
               background: linear-gradient(115deg, rgba(62,207,142,.12),
-                                          rgba(109,139,255,.05)); }
+                                          var(--acc-75)); }
   #exp-head .t { font-size: 13.5px; font-weight: 600; }
   #exp-head .sp { flex: 1; }
   #exp-x { background: none; border: 0; color: var(--dim);
@@ -41,13 +41,13 @@
   .exp-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
   .exp-row label { flex: none; width: 52px; color: var(--dim); }
   .exp-row select { flex: 1; background: var(--panel2); color: var(--ink);
-                    border: 1px solid var(--line); border-radius: 7px;
+                    border: 1px solid var(--line); border-radius: 9px;
                     padding: 6px 8px; font-size: 12px; outline: none; }
   .exp-row select:focus { border-color: var(--acc); }
   .exp-dim { font-size: 11px; color: var(--dim); line-height: 1.5; }
   #exp-progress { display: none; font-size: 11.5px; color: var(--dim);
                   background: var(--panel2); border: 1px solid var(--line);
-                  border-radius: 8px; padding: 8px 10px; line-height: 1.6; }
+                  border-radius: 10px; padding: 8px 10px; line-height: 1.6; }
   #exp-progress.on { display: block; }
   #exp-progress-text.err { color: var(--err); }
   #exp-progress .bar { height: 4px; border-radius: 2px; margin-top: 6px;
@@ -58,11 +58,11 @@
               padding: 0 16px 14px; }
   #imp-head { flex: none; display: flex; align-items: center; gap: 10px;
               padding: 10px 16px; border-bottom: 1px solid var(--line);
-              background: linear-gradient(115deg, rgba(109,139,255,.13),
+              background: linear-gradient(115deg, var(--acc-75),
                                           rgba(139,109,255,.04)); }
-  #imp-head .ic { width: 32px; height: 32px; flex: none; border-radius: 9px;
+  #imp-head .ic { width: 32px; height: 32px; flex: none; border-radius: 11px;
                   display: grid; place-items: center;
-                  background: rgba(109,139,255,.18); color: #b9c7ff; }
+                  background: var(--acc-75); color: var(--acc-ink); }
   #imp-head .t { font-size: 13.5px; font-weight: 600; }
   #imp-head .s { font-size: 10.5px; color: var(--dim); margin-top: 2px; }
   #imp-head .sp { flex: 1; }
@@ -71,36 +71,36 @@
   #imp-x:hover { color: var(--ink); }
   .imp-body { height: calc(100% - 108px); overflow: auto;
               padding: 10px 16px 12px; }
-  .imp-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 9px;
+  .imp-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 11px;
               background: var(--panel2); border: 1px solid var(--line); }
   .imp-tabs button { flex: 1; padding: 7px 0; font-size: 11.5px; border: 0;
-                     border-radius: 7px; background: none; color: var(--dim); }
+                     border-radius: 9px; background: none; color: var(--dim); }
   .imp-tabs button.on { background: var(--panel3); color: var(--ink);
                         box-shadow: 0 1px 6px rgba(0,0,0,.28); }
   .imp-sec { margin-top: 10px; }
   .imp-label { display: block; font-size: 11px; color: var(--dim);
                margin-bottom: 6px; }
   .imp-input, .imp-select { width: 100%; background: var(--panel2);
-      color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+      color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
       padding: 9px 10px; font-size: 12px; outline: none; }
   .imp-input:focus, .imp-select:focus { border-color: var(--acc); }
   .imp-input::placeholder { color: #63637a; }
   .imp-note { font-size: 10.5px; color: var(--dim); line-height: 1.45;
               margin-top: 8px; }
   .imp-quick { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-  .imp-quick button { font-size: 10.5px; padding: 4px 9px; border-radius: 12px;
+  .imp-quick button { font-size: 10.5px; padding: 4px 9px; border-radius: 14px;
       border: 1px solid var(--line); background: var(--panel2); color: var(--dim); }
   .imp-quick button:hover { color: var(--ink); border-color: var(--acc); }
-  #imp-drop { border: 1.5px dashed var(--line2); border-radius: 11px;
+  #imp-drop { border: 1.5px dashed var(--line2); border-radius: 12px;
       padding: 22px 14px; text-align: center; background: var(--panel2);
       color: var(--dim); font-size: 11px; cursor: pointer;
       transition: border-color .15s, background .15s; }
   #imp-drop:hover, #imp-drop.over { border-color: var(--acc);
-      background: rgba(109,139,255,.08); color: var(--ink); }
+      background: var(--acc-75); color: var(--ink); }
   #imp-drop .big { font-size: 13px; color: var(--ink); margin-bottom: 4px; }
   #imp-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
                max-height: 108px; overflow: auto; }
-  .imp-chip { font-size: 10.5px; padding: 4px 6px 4px 9px; border-radius: 12px;
+  .imp-chip { font-size: 10.5px; padding: 4px 6px 4px 9px; border-radius: 14px;
       display: inline-flex; align-items: center; gap: 5px;
       background: var(--panel3); border: 1px solid var(--line2); color: var(--ink); }
   .imp-chip .x { border: 0; background: transparent; color: var(--dim);
@@ -111,7 +111,7 @@
   .imp-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .imp-opt { display: flex; align-items: center; gap: 7px; font-size: 11.5px;
       color: var(--ink); padding: 8px 9px; border: 1px solid var(--line);
-      border-radius: 8px; background: var(--panel2); cursor: pointer; }
+      border-radius: 10px; background: var(--panel2); cursor: pointer; }
   .imp-opt input { accent-color: var(--acc); margin: 0; }
   #imp-status { flex: none; display: none; max-height: 132px; overflow: auto;
       padding: 10px 16px; border-top: 1px solid var(--line);

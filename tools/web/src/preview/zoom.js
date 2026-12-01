@@ -9,8 +9,8 @@ export function fitPreview() {
   fr.style.height = H + "px";
   $("pv").style.width = W + "px";
   $("pv").style.height = H + "px";
-  var availW = Math.max(80, wrap.clientWidth - 48);
-  var availH = Math.max(80, wrap.clientHeight - 48);
+  var availW = Math.max(80, wrap.clientWidth - 28);   // 左右各 14px
+  var availH = Math.max(80, wrap.clientHeight - 92);  // 上 14 + 下 78（给浮动控制条留位）
   var mode = $("zoom").value;
   var k = (mode === "fit") ? Math.min(availW / W, availH / H)
                            : parseFloat(mode);

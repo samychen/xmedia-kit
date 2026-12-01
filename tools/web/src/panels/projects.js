@@ -6,6 +6,15 @@
 import { api } from "../shared/api-client.js";
 import { $, escHtml, log } from "../shared/dom.js";
 
+/* 按背景色亮度选封面标题色：深底白字、浅底深字，保证可读。 */
+function coverTextColor(bg) {
+  var m = /^#?([0-9a-fA-F]{6})$/.exec(String(bg || ""));
+  if (!m) return "#ffffff";
+  var n = parseInt(m[1], 16);
+  var lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 150 ? "#1f1d1a" : "#ffffff";
+}
+
 export function projectsRender() {
   var view = $("projects-view");
   if (!view) return;
@@ -79,8 +88,10 @@ function renderList(view, projects) {
     card.className = "pj-nav-card" + (p.name === cur ? " cur" : "");
     card.href = "/project/" + p.name;
     card.innerHTML =
-      '<div class="pj-thumb"><img src="/api/project-thumb/' +
-      encodeURIComponent(p.name) + '" alt="" ' +
+      '<div class="pj-thumb" style="background:' + escHtml(p.bg || "#0f1117") + '">' +
+      '<span class="pj-thumb-title" style="color:' +
+      coverTextColor(p.bg) + '">' + escHtml(p.title || p.name) + "</span>" +
+      '<img src="/api/project-thumb/' + encodeURIComponent(p.name) + '" alt="" ' +
       'onerror="this.classList.add(\'miss\')"></div>' +
       '<div class="pj-nname">' + escHtml(p.name) + "</div>" +
       '<div class="pj-nmeta">' + p.scenes + " 场景 · " +

@@ -731,14 +731,6 @@ export function switchRightPanel(name) {
 }
 
 export function bindRightTabs() {
-  if ($("rtab-insp")) $("rtab-insp").onclick = function () { switchRightPanel("insp"); };
-  if ($("rtab-layers")) $("rtab-layers").onclick = function () { switchRightPanel("layers"); };
-  if ($("rtab-files")) $("rtab-files").onclick = function () { switchRightPanel("files"); };
-  if ($("rtab-settings")) $("rtab-settings").onclick = function () { switchRightPanel("settings"); };
-  if ($("rail-assets")) $("rail-assets").onclick = function () { switchRightPanel("files"); };
-  if ($("rail-insp")) $("rail-insp").onclick = function () { switchRightPanel("insp"); };
-  if ($("rail-settings")) $("rail-settings").onclick = function () { switchRightPanel("settings"); };
-  if ($("rail-layers")) $("rail-layers").onclick = function () { switchRightPanel("layers"); };
   if ($("layers-search")) $("layers-search").oninput = renderLayersPanel;
   if ($("files-search")) $("files-search").oninput = renderFilesPanel;
 

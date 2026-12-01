@@ -1,22 +1,28 @@
-  /* ---------- 传输条 ---------- */
-  .transport { min-height: 54px; flex: none; display: flex; align-items: center;
-               gap: 8px; padding: 0 14px; border-top: 1px solid var(--line);
-               background: var(--panel); flex-wrap: wrap; row-gap: 4px; }
+  /* ---------- 传输条：浮在画布底部的半透明胶囊（HyperFrames 同款） ---------- */
+  .transport { position: absolute; left: 16px; right: 16px; bottom: 14px;
+               z-index: 8; min-height: 50px; display: flex; align-items: center;
+               gap: 8px; padding: 0 14px; border-radius: var(--pill);
+               border: 1px solid rgba(0, 0, 0, .08);
+               background: color-mix(in srgb, var(--panel) 94%, transparent);
+               backdrop-filter: var(--glass);
+               box-shadow: 0 10px 34px rgba(40, 35, 30, .22);
+               overflow-x: auto; scrollbar-width: none; }
+  .transport::-webkit-scrollbar { display: none; }
   .tbtn { width: 30px; height: 30px; flex: none; display: flex;
-          align-items: center; justify-content: center; border-radius: 6px;
+          align-items: center; justify-content: center; border-radius: 8px;
           border: 1px solid transparent; background: transparent;
           color: var(--dim); padding: 0; }
   .tbtn:hover { background: var(--panel3); color: var(--ink); }
   .tbtn.primary { width: 34px; height: 34px; color: var(--ink);
                   background: var(--panel3); border-color: var(--line2); }
-  .tbtn.on { color: #b9c7ff; background: rgba(109, 139, 255, .16); }
+  .tbtn.on { color: var(--acc-ink); background: var(--acc-75); }
   #scrub { flex: 1; min-width: 60px; height: 4px; accent-color: var(--acc);
            cursor: pointer; }
   .tc { font: 11.5px ui-monospace, Menlo, monospace; color: var(--ink);
         white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tc .dim { color: var(--dim); }
   .rate { background: var(--panel2); color: var(--ink); border: 1px
-          solid var(--line); border-radius: 6px; padding: 3px 5px;
+          solid var(--line); border-radius: 8px; padding: 3px 5px;
           font-size: 11px; height: 25px; }
   #vol { width: 64px; height: 4px; flex: none; accent-color: var(--acc);
          cursor: pointer; }
@@ -35,7 +41,7 @@
 /* HF 式画布工具组：Select 粉胶囊选中态 + 占位工具 */
 .pv-tools { display: flex; gap: 6px; margin-right: 10px; }
 .pvtool { background: var(--panel2); color: var(--dim); border: 0;
-  border-radius: 16px; padding: 6px 14px; font-size: 12px; font-weight: 600;
+  border-radius: 18px; padding: 6px 14px; font-size: 12px; font-weight: 600;
   cursor: pointer; }
 .pvtool.on { background: var(--acc); color: #fff; }
 .pvtool:disabled { opacity: .45; cursor: default; }
