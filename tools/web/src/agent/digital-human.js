@@ -45,7 +45,8 @@ var PRESETS = [
 
 var PROVIDER_LABELS = {
   mock: "Mock · 测试占位（非真实数字人）",
-  livetalking: "LiveTalking · 真人驱动"
+  livetalking: "LiveTalking · 真人驱动",
+  sadtalker: "SadTalker · 单图离线生成"
 };
 var SHAPE_LABELS = {
   "16:9": "横屏 16:9", "9:16": "竖屏 9:16", "1:1": "方形 1:1",
@@ -118,6 +119,9 @@ export function openDigitalHumanCard(job, prefill) {
       return !!(catalog.livetalking_configured && catalog.livetalking_avatar_configured &&
         (!catalog.livetalking_avatar_ids || catalog.livetalking_avatar_ids.includes(currentAvatar)));
     }
+    if (name === "sadtalker") {
+      return !!catalog.sadtalker_configured && String(currentAvatar).indexOf("local-") === 0;
+    }
     return name === "mock" && !!catalog.allow_mock;
   }
 
@@ -133,6 +137,11 @@ export function openDigitalHumanCard(job, prefill) {
       return avatars.filter(function (avatar) {
         return catalog.livetalking_avatar_ids.includes(avatar.id) ||
           (includePending && pendingAvatarIds.includes(avatar.id));
+      });
+    }
+    if (currentProvider === "sadtalker") {
+      return avatars.filter(function (avatar) {
+        return String(avatar.id).indexOf("local-") === 0;
       });
     }
     return avatars;
@@ -154,6 +163,12 @@ export function openDigitalHumanCard(job, prefill) {
                  !catalog.livetalking_avatar_ids.includes(currentAvatar)) {
         providerState.textContent = "当前人物未配置 LiveTalking 映射，请选择已启用人物";
       }
+    } else if (currentProvider === "sadtalker") {
+      if (!catalog.sadtalker_configured) {
+        providerState.textContent = "需部署 SadTalker 引擎（~/.xmedia/engines/SadTalker + sadtalker-venv）";
+      } else if (String(currentAvatar).indexOf("local-") !== 0) {
+        providerState.textContent = "SadTalker 需上传一张正面清晰的人物照片";
+      }
     }
     updateMakeState();
   }
@@ -162,9 +177,21 @@ export function openDigitalHumanCard(job, prefill) {
     var seconds = Math.max(2, Math.min(30, script.value.trim().length / 5 + 0.8));
     var source = !currentProvider ? "未配置真实生成服务" :
       currentProvider === "mock" ? "Mock 测试占位（无声，非真实数字人）" :
-        "LiveTalking 真人口型与录音";
+        currentProvider === "sadtalker" ? "SadTalker 单图口型 + Piper 本地语音（离线）" :
+          "LiveTalking 真人口型与录音";
     plan.textContent = "计划 · " + seconds.toFixed(1) + " 秒 · " +
       (SHAPE_LABELS[shape.value] || shape.value || "横屏 16:9") + " · " + source;
+  }
+
+  function renderVoices(preferred) {
+    var list = ((catalog || {}).provider_voices || {})[currentProvider] ||
+      (catalog || {}).voices || [];
+    voice.replaceChildren();
+    list.forEach(function (v) { selectOption(voice, v, v); });
+    var want = preferred || initial.voice;
+    voice.value = Array.from(voice.options).some(function (option) {
+      return option.value === want;
+    }) ? want : (voice.options[0] || {}).value || "";
   }
 
   function renderPresets() {
@@ -196,7 +223,7 @@ export function openDigitalHumanCard(job, prefill) {
           return;
         }
         currentAvatar = presetAvatar;
-        voice.value = preset.voice;
+        renderVoices(preset.voice);
         script.value = preset.script;
         shape.value = preset.shape;
         renderAvatars();
@@ -405,7 +432,6 @@ export function openDigitalHumanCard(job, prefill) {
     catalog.legacy_shapes = Array.isArray(catalog.shapes) &&
       catalog.shapes.includes("portrait") && !catalog.shapes.includes("16:9");
     var shapes = catalog.legacy_shapes ? ["16:9", "9:16", "1:1"] : catalog.shapes;
-    catalog.voices.forEach(function (v) { selectOption(voice, v, v); });
     shapes.forEach(function (s) {
       selectOption(shape, s, SHAPE_LABELS[s] || s);
     });
@@ -433,7 +459,7 @@ export function openDigitalHumanCard(job, prefill) {
     });
     provider.value = currentProvider;
     provider.disabled = !availableProviders.length;
-    voice.value = initial.voice || catalog.voices[0];
+    renderVoices();
     shape.value = initial.shape || "16:9";
     script.value = initial.script || "你好，欢迎了解我们的产品。";
     renderAvatars();
@@ -446,6 +472,7 @@ export function openDigitalHumanCard(job, prefill) {
     provider.onchange = function () {
       currentProvider = provider.value;
       markModified();
+      renderVoices();
       renderAvatars();
       renderModels();
     };
@@ -481,6 +508,8 @@ export function openDigitalHumanCard(job, prefill) {
               return !knownAvatarIds.includes(avatar.id);
             }) || r.avatars[r.avatars.length - 1];
             var mapped = uploaded && (currentProvider === "mock" ||
+              (currentProvider === "sadtalker" &&
+                String(uploaded.id).indexOf("local-") === 0) ||
               (currentProvider === "livetalking" &&
                 (catalog.livetalking_avatar_ids || []).includes(uploaded.id)));
             catalog.avatars = r.avatars;

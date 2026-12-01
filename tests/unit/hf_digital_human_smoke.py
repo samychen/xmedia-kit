@@ -122,8 +122,15 @@ def main():
         base = f"http://127.0.0.1:{httpd.server_address[1]}"
         try:
             catalog = request(base, "/api/digital-human/catalog")
+            os.environ["XMEDIA_SADTALKER_HOME"] = tmp
+            os.environ["XMEDIA_SADTALKER_PYTHON"] = os.path.join(tmp, "缺失解释器")
+            bare = request(base, "/api/digital-human/catalog")
+            os.environ.pop("XMEDIA_SADTALKER_HOME", None)
+            os.environ.pop("XMEDIA_SADTALKER_PYTHON", None)
             assert len(catalog["avatars"]) == 3 and catalog["voices"]
-            assert catalog["providers"] == ["livetalking", "mock"]
+            assert catalog["providers"] == ["sadtalker", "livetalking", "mock"]
+            assert bare["sadtalker_configured"] is False
+            assert catalog["provider_voices"]["livetalking"] == catalog["voices"]
             assert catalog["allow_mock"] is True
             assert catalog["shapes"] == ["16:9", "9:16", "1:1"]
             assert catalog["livetalking_configured"] is False
