@@ -1009,6 +1009,15 @@ def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
             enter = (max(0.01, min(0.6, trans_dur))
                      if isinstance(prev_override, int) and prev_override >= 0
                      else max(0.3, min(0.6, trans_dur)))
+        # 显式定位的同轨重叠 fade：入场端必须线性。顺序场景的
+        # power2.out 在重叠 60% 时已到 ~0.94，原生视频层按 alpha 叠加会
+        # 把前段几乎完全盖住（蓝红交叉窗变纯红）。出场端保留 power1.in，
+        # 中段仍有足够前段像素透出，重叠末端仍精确切到后段。
+        positioned_overlap = (
+            has_trans and trans[idx] == "fade" and
+            scene.get("start") is not None)
+        enter_ease = "none" if positioned_overlap else "power2.out"
+        exit_ease = "power1.in"
         # 转场优先于 animation:"none"：进入侧若瞬间满不透明，前一场景的
         # 出场动画全被盖住，等于又变回硬切。声明了转场就回落默认淡入
         # （wipe 走下面的 clip-path 分支，不在此列）。
@@ -1033,7 +1042,7 @@ def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
             continue
         else:
             from_v, to_v = ANIMATIONS[anim]
-            to_v = to_v[:-1] + f', duration: {enter}, ease: "power2.out"}}'
+            to_v = to_v[:-1] + f', duration: {enter}, ease: "{enter_ease}"}}'
             lines.append(
                 f'  tl.fromTo("{target}", {from_v}, {to_v}, {starts[idx]});')
         # 元素接力编排（发丝线/主文/stagger/反转拍）：入场大半完成后
@@ -1082,7 +1091,7 @@ def gen_timeline_js(scenes, starts, durs, trans, trans_durs,
             else:  # fade
                 lines.append(
                     f'  tl.to("{prev}", {{opacity: 0, duration: {ov}, '
-                    f'ease: "power1.in"}}, {starts[idx]});')
+                    f'ease: "{exit_ease}"}}, {starts[idx]});')
     # 分段字幕：每个 caption div 在自己的 [start, end) 窗口内 opacity=1。
     # 用 1ms 的 fromTo/to 而不是 CSS 动画——烘焙侧逐帧 seek 到任意 t，
     # GSAP 都会把这两条 tween 的状态正确还原。
