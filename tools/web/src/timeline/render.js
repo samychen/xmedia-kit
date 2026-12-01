@@ -1,7 +1,7 @@
 import { selectScene, selectScenes, addSceneAfter } from "../panels/scenes.js";
 import { seekTo, updatePlayhead } from "../preview/driver.js";
 import { startPhAnim } from "../preview/playhead.js";
-import { log, $ } from "../shared/dom.js";
+import { log, notice, $ } from "../shared/dom.js";
 import { HEAD_W, sceneTypeName } from "../shared/state.js";
 import { fmtTime, fps } from "../shared/time.js";
 import {
@@ -222,7 +222,10 @@ function buildSceneClip(idx, lane, tr) {
   b.addEventListener("contextmenu", function (ev) {
     ev.preventDefault();
     if (locked) {
-      log("scene-" + (idx + 1) + " 旁白锁定，不支持切割", "err");
+      var msg = "「" + clipLabel + "」旁白锁定，不能切割——" +
+                "请先删除该场景旁白或改用无旁白场景";
+      log(msg, "err");
+      notice(msg, "warn");
       return;
     }
     selectScene(idx, false);
@@ -1127,7 +1130,7 @@ export function renderTimeline() {
       if (tlFollow) {
         tlFollow = false;
         $("tl-follow").classList.remove("on");
-        $("tl-follow").textContent = "已暂停";
+        $("tl-follow").textContent = "跟随已暂停";
       }
       var sc = $("tl-scroll");
       if (sc) sc.scrollLeft += ev.deltaX || ev.deltaY;

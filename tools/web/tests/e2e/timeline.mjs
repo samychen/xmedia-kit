@@ -205,7 +205,7 @@ try {
     enabled: tlFollow,
     label: document.querySelector("#tl-follow").textContent,
   }));
-  assert(!follow.enabled && follow.label === "已暂停", "手动横向滚动暂停播放头自动跟随");
+  assert(!follow.enabled && follow.label === "跟随已暂停", "手动横向滚动暂停播放头自动跟随");
   await page.click("#tl-follow");
   assert(await page.evaluate(() => tlFollow), "跟随开关可恢复自动跟随");
   await page.click("#btn-play");

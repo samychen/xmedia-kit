@@ -1,5 +1,5 @@
 import { recompose } from "../panels/status.js";
-import { log, $ } from "../shared/dom.js";
+import { log, notice, $ } from "../shared/dom.js";
 import { fps } from "../shared/time.js";
 import {
   collapseEmptyTracks, splitSceneData,
@@ -246,7 +246,10 @@ export function splitScene(idx, atSec) {
   var sc = arr[idx], s = state.scenes[idx];
   if (!sc || !s) return false;
   if (sc.narration) {
-    log("scene-" + idx + " 时长由旁白拟合（narration），不支持切割", "err");
+    var msg = "「" + (s.label || "scene-" + idx) + "」时长由旁白拟合，不能切割——" +
+              "请先删除该场景旁白或改用无旁白场景，再在片段内部下刀";
+    log(msg, "err");
+    notice(msg, "warn");
     return false;
   }
   var total = Number(sc.duration) || s.dur;
@@ -254,8 +257,10 @@ export function splitScene(idx, atSec) {
   var minDur = 1 / fps();
   var cut = Math.round((t - s.start) * 100) / 100;
   if (cut < minDur || total - cut < minDur) {
-    log("刀口需落在片段内部（" + s.label + " " + s.start.toFixed(2) + " – " +
-        (s.start + total).toFixed(2) + "s，播放头 " + t.toFixed(2) + "s）", "err");
+    var hint = "刀口需落在片段内部（" + s.label + " " + s.start.toFixed(2) + " – " +
+               (s.start + total).toFixed(2) + "s，播放头 " + t.toFixed(2) + "s）";
+    log(hint, "err");
+    notice(hint, "warn");
     return false;
   }
   var tail = splitSceneData(sc, cut, total);
@@ -308,7 +313,9 @@ export function splitAtPlayhead() {
     }
   }
   if (idx < 0) {
-    log("播放头不在任何片段内部——先把播放头拖到要切的位置（刀口）", "err");
+    var hint = "播放头不在任何片段内部——先把播放头拖到要切的位置（刀口）";
+    log(hint, "err");
+    notice(hint, "warn");
     return false;
   }
   return splitScene(idx, t);
