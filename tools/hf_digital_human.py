@@ -18,7 +18,11 @@ VOICES = ["zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural",
           "zh-CN-XiaoyiNeural", "en-US-AriaNeural"]
 SHAPES = ["16:9", "9:16", "1:1", "portrait", "circle", "wide"]
 UI_SHAPES = ["16:9", "9:16", "1:1"]
-MODELS = {"mock": ["mock-v1"], "livetalking": ["wav2lip", "musetalk"]}
+MODELS = {"mock": ["mock-v1"], "livetalking": ["wav2lip", "musetalk"],
+          "sadtalker": ["sadtalker-256", "sadtalker-512"]}
+SADTALKER_DEFAULT_HOME = "~/.xmedia/engines/SadTalker"
+SADTALKER_DEFAULT_PYTHON = "~/.xmedia/engines/sadtalker-venv/bin/python"
+PIPER_DEFAULT_VOICES_DIR = "~/.xmedia/engines/piper-voices"
 BUILTIN_AVATARS = [
     {"id": "presenter-01", "name": "主讲人 01", "color": "#6d8bff"},
     {"id": "presenter-02", "name": "主讲人 02", "color": "#3ecf8e"},
@@ -32,19 +36,57 @@ def mock_allowed():
 
 
 def catalog(project_root):
-    providers = ["livetalking"]
+    providers = ["sadtalker", "livetalking"]
     if mock_allowed():
         providers.append("mock")
     livetalking_ids = sorted(livetalking_avatar_map())
     real_avatar_ids = set(livetalking_ids if livetalking_url() else [])
     avatar_ids = None if mock_allowed() else real_avatar_ids
+    sadtalker_voices = piper_voices()
     return {"providers": providers, "voices": VOICES,
+            "provider_voices": {"livetalking": VOICES, "mock": VOICES,
+                                "sadtalker": sadtalker_voices},
             "allow_mock": mock_allowed(),
             "shapes": UI_SHAPES, "models": MODELS,
+            "sadtalker_configured": sadtalker_ready(),
+            "sadtalker_voices": sadtalker_voices,
             "livetalking_configured": bool(livetalking_url()),
             "livetalking_avatar_configured": bool(livetalking_ids),
             "livetalking_avatar_ids": livetalking_ids,
             "avatars": list_avatars(project_root, avatar_ids)}
+
+
+def sadtalker_home():
+    return os.path.expanduser(os.environ.get(
+        "XMEDIA_SADTALKER_HOME", SADTALKER_DEFAULT_HOME))
+
+
+def sadtalker_python():
+    return os.path.expanduser(os.environ.get(
+        "XMEDIA_SADTALKER_PYTHON", SADTALKER_DEFAULT_PYTHON))
+
+
+def sadtalker_ready():
+    return (os.path.isfile(os.path.join(sadtalker_home(), "inference.py"))
+            and os.path.isfile(sadtalker_python()))
+
+
+def piper_bin():
+    default = os.path.join(os.path.dirname(sadtalker_python()), "piper")
+    return os.path.expanduser(os.environ.get("XMEDIA_PIPER_BIN", default))
+
+
+def piper_voices_dir():
+    return os.path.expanduser(os.environ.get(
+        "XMEDIA_PIPER_VOICES_DIR", PIPER_DEFAULT_VOICES_DIR))
+
+
+def piper_voices():
+    vdir = piper_voices_dir()
+    if not os.path.isdir(vdir):
+        return []
+    return sorted(f[:-len(".onnx")] for f in os.listdir(vdir)
+                  if f.endswith(".onnx"))
 
 
 def livetalking_url():
@@ -147,9 +189,19 @@ def normalize_options(opts, project_root):
         avatar_file(project_root, avatar_id)
     elif avatar_id not in {a["id"] for a in BUILTIN_AVATARS}:
         raise ValueError("未知人物 Avatar")
-    voice = str(opts.get("voice") or VOICES[0])
-    if voice not in VOICES:
-        raise ValueError("不支持的声音 Voice")
+    if provider == "sadtalker":
+        if not avatar_id.startswith("local-"):
+            raise ValueError("SadTalker 需要上传一张正面清晰的人物照片"
+                             "（内置卡片是色块占位，无人脸）")
+        voices = piper_voices()
+        voice = str(opts.get("voice") or (voices[0] if voices else ""))
+        if voice not in voices:
+            raise ValueError("未找到 Piper 本地音色「" + (voice or "空") +
+                             "」。已安装音色：" + ("、".join(voices) or "（无）"))
+    else:
+        voice = str(opts.get("voice") or VOICES[0])
+        if voice not in VOICES:
+            raise ValueError("不支持的声音 Voice")
     shape = str(opts.get("shape") or "16:9")
     if shape not in SHAPES:
         raise ValueError("不支持的人物形状 Shape")
@@ -303,6 +355,56 @@ def generate_livetalking(opts, project_root, progress):
     return out, probe_duration(out)
 
 
+def generate_sadtalker(opts, project_root, progress):
+    home = sadtalker_home()
+    engine_py = sadtalker_python()
+    if not (os.path.isfile(os.path.join(home, "inference.py"))
+            and os.path.isfile(engine_py)):
+        raise RuntimeError(
+            "未部署 SadTalker：请将仓库克隆到 ~/.xmedia/engines/SadTalker，"
+            "并创建 sadtalker-venv 虚拟环境（torch + requirements）")
+    voice_path = os.path.join(piper_voices_dir(), opts["voice"] + ".onnx")
+    if not os.path.isfile(voice_path):
+        raise RuntimeError("未找到 Piper 音色文件：" + opts["voice"])
+    out_dir = os.path.join(project_root, "assets", "digital-human")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, cache_key(opts) + ".mp4")
+    avatar_path = avatar_file(project_root, opts["avatar_id"])
+    with tempfile.TemporaryDirectory(prefix="sadtalker-") as tmp:
+        wav = os.path.join(tmp, "speech.wav")
+        progress(10, "Piper 本地合成语音")
+        tts = subprocess.run(
+            [piper_bin(), "--model", voice_path, "--output_file", wav],
+            input=opts["script"].encode("utf-8"), capture_output=True,
+            timeout=300)
+        if tts.returncode != 0 or not os.path.isfile(wav):
+            detail = (tts.stderr or tts.stdout or b"").decode("utf-8", "replace")
+            raise RuntimeError("Piper 语音合成失败：" + detail.strip()[-500:])
+        progress(30, "SadTalker 单图口型生成（离线推理，需数分钟）")
+        size = 512 if str(opts.get("model", "")).endswith("512") else 256
+        rdir = os.path.join(tmp, "results")
+        cmd = [engine_py, os.path.join(home, "inference.py"),
+               "--driven_audio", wav, "--source_image", avatar_path,
+               "--checkpoint_dir", os.path.join(home, "checkpoints"),
+               "--result_dir", rdir, "--size", str(size),
+               "--enhancer", "gfpgan", "--preprocess", "crop"]
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=3600, cwd=home, env=_ff_env())
+        latest, got = 0.0, None
+        if os.path.isdir(rdir):
+            for name in os.listdir(rdir):
+                if name.endswith(".mp4"):
+                    path = os.path.join(rdir, name)
+                    if os.path.getmtime(path) > latest:
+                        latest, got = os.path.getmtime(path), path
+        if not got:
+            raise RuntimeError("SadTalker 生成失败："
+                               + (proc.stderr or proc.stdout or "").strip()[-500:])
+        shutil.move(got, out)
+    progress(90, "口型视频已生成")
+    return out, probe_duration(out)
+
+
 def generate(opts, project_root, progress=lambda _p, _s: None):
     opts = normalize_options(opts, project_root)
     out_dir = os.path.join(project_root, "assets", "digital-human")
@@ -314,6 +416,8 @@ def generate(opts, project_root, progress=lambda _p, _s: None):
     progress(5, "初始化数字人任务")
     if opts["provider"] == "mock":
         out, duration = generate_mock(opts, project_root, progress)
+    elif opts["provider"] == "sadtalker":
+        out, duration = generate_sadtalker(opts, project_root, progress)
     else:
         out, duration = generate_livetalking(opts, project_root, progress)
     _fit_video_aspect(out, opts["width"], opts["height"], progress)

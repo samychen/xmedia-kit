@@ -112,7 +112,7 @@ def validate_spec(spec, spec_dir=""):
                 raise AgentRejected(f"scenes[{i}].digital_human.script 不能为空")
             if len(human["script"]) > 1200:
                 raise AgentRejected(f"scenes[{i}].digital_human.script 超过 1200 字")
-            if human.get("provider") not in ("mock", "livetalking"):
+            if human.get("provider") not in ("mock", "livetalking", "sadtalker"):
                 raise AgentRejected(f"scenes[{i}].digital_human.provider 无效")
             for key in ("avatar_id", "livetalking_avatar", "voice", "model",
                         "shape", "output"):
