@@ -11,6 +11,20 @@ export function log(msg, cls) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 
+var noticeTimer = null;
+export function notice(msg, cls) {
+  var el = $("tl-hint");
+  if (!el) return;
+  if (el.dataset.originalHint == null) el.dataset.originalHint = el.textContent;
+  el.textContent = msg;
+  el.className = "tl-hint tl-notice" + (cls ? " " + cls : "");
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(function () {
+    el.textContent = el.dataset.originalHint;
+    el.className = "tl-hint";
+  }, 4000);
+}
+
 
 
 

@@ -284,6 +284,12 @@ body.tl-dragging .new-track-lane .lane-hint { color: rgba(140, 176, 255, .85); }
 .tl-add-end:hover { opacity: 1; border-color: #8cb0ff; border-style: solid; }
 
 /* 时间轴底部添加引导（HF 空轨生成提示同款语义） */
+/* 醒目提示：切割被拒等操作反馈，复用 tl-hint 区域，4 秒后恢复。 */
+.tl-hint.tl-notice { color: #ffd98a; background: rgba(255, 176, 32, .12);
+  box-shadow: inset 3px 0 0 #ffb020; font-weight: 600; }
+.tl-hint.tl-notice.warn { color: #ffd98a; }
+.tl-hint.tl-notice.err { color: #ff9a9a; background: rgba(255, 80, 80, .12);
+  box-shadow: inset 3px 0 0 var(--err); }
 .tl-hint { flex: none; padding: 8px 14px; font-size: 11.5px;
   color: var(--dim); border-top: 1px dashed var(--line);
   background: var(--panel); }

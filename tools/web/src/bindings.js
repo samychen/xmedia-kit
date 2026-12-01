@@ -114,7 +114,7 @@ $("tl-marquee-mode").onclick = function () {
 $("tl-follow").onclick = function () {
   tlFollow = !tlFollow;
   this.classList.toggle("on", tlFollow);
-  this.textContent = tlFollow ? "跟随" : "已暂停";
+  this.textContent = tlFollow ? "跟随" : "跟随已暂停";
   if (tlFollow && playing) updatePlayhead(phVisual, state.duration);
 };
 $("tl-range-play").onclick = function () {

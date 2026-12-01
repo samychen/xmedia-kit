@@ -445,7 +445,7 @@
   <div class="dock-head">
     <span class="cap">时间轴</span>
     <span id="tlabel">00:00.00 · 帧 0/0</span>
-    <span class="hint">点选 · Shift/⌘ 多选 · 框选工具 · 同轨组拖动 · 拖左右缘裁剪 · S 切割 · 区间工具拖选 · 缩放滑杆 / − +</span>
+    <span class="hint">点选片段 → 拖播放头定位 →「切割」或 S 切开（旁白场景不可切） ·「区间」拖选一段反复预览 ·「框选」拖框多选一起移 · 拖片段左右缘裁剪 · 缩放滑杆 / − +</span>
     <span class="sp"></span>
     <button class="mini" id="btn-timeline" type="button" title="收起时间轴" aria-label="收起时间轴" aria-controls="timeline" aria-expanded="true">收起</button>
     <button class="mini" id="btn-log">日志</button>
@@ -469,10 +469,10 @@
       <span class="zoom-label" id="tl-zoom-label">100%</span>
     </span>
     <span class="sep"></span>
-    <button class="mini" id="tl-split" title="在播放头处切开所选 / 所在片段（S）；视频片段的后半段从源内对应时刻继续" aria-label="在播放头处切开所选 / 所在片段（S）；视频片段的后半段从源内对应时刻继续">切割</button>
-    <button class="mini" id="tl-range-mode" title="区间选择：开启后可直接在片段或空白处拖拽框选；也可按 I / O 在播放头设置入点 / 出点" aria-label="区间选择：开启后可直接在片段或空白处拖拽框选；也可按 I / O 在播放头设置入点 / 出点">区间</button>
-    <button class="mini" id="tl-marquee-mode" title="框选多个片段；Shift 追加，Alt 减选" aria-label="框选多个片段；Shift 追加，Alt 减选">框选</button>
-    <button class="mini on" id="tl-follow" title="播放时自动跟随播放头；手动横向滚动会暂停" aria-label="播放时自动跟随播放头">跟随</button>
+    <button class="mini" id="tl-split" title="切割：把播放头所在片段切成两段（快捷键 S）。需先点选片段并把播放头放在片段内部；旁白场景因时长由配音决定，不能切割" aria-label="切割片段（S）">切割</button>
+    <button class="mini" id="tl-range-mode" title="区间：开启后在片段或空白处拖拽选出一段时间，再用 ▶区间 / 循环 反复预览；也可用 I / O 在播放头打出入点" aria-label="区间选择（拖选 in/out）">区间</button>
+    <button class="mini" id="tl-marquee-mode" title="框选：拖拽出一个矩形，选中框内多个片段一起移动；Shift 追加，Alt 减选" aria-label="框选多个片段">框选</button>
+    <button class="mini on" id="tl-follow" title="跟随：播放时时间轴自动跟着播放头滚动；手动横向拖动时间轴会暂停跟随，点此恢复" aria-label="播放头自动跟随开关">跟随</button>
     <span class="tl-range-box" id="tl-range-box" hidden>
       <span class="tc" id="tl-range-info">--</span>
       <button class="mini" id="tl-range-play" title="从入点播放到出点" aria-label="从入点播放到出点">▶区间</button>
