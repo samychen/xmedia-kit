@@ -724,11 +724,9 @@ SadTalker 引擎时，卡片默认选中真实 Provider 并显示部署提示、
 SadTalker 离线部署（默认 Provider，单张照片 → 语音 + 唇形 + 头部动作）：
 
 ```bash
-git clone --depth 1 https://github.com/OpenTalker/SadTalker.git ~/.xmedia/engines/SadTalker
-python3 -m venv --without-pip ~/.xmedia/engines/sadtalker-venv   # 独立环境，不污染系统 Python
-# 在该环境安装 torch/requirements 并执行 scripts/download_models.sh 下载权重
-pip install piper-tts                                            # 本地 TTS（或使用 Piper 独立二进制）
+bash tools/dh_setup.sh            # 一键部署: 引擎 + 权重 + 音色 + 独立环境（幂等可重跑）
 python3 tools/hf_studio.py out.html --serve --spec spec.json --port 8120
+python3 tools/dh_e2e.py           # 可选: 生成一条真实样片验证全链路
 ```
 
 环境变量：`XMEDIA_SADTALKER_HOME`（引擎目录，默认
