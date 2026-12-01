@@ -128,7 +128,8 @@ def main():
             os.environ.pop("XMEDIA_SADTALKER_HOME", None)
             os.environ.pop("XMEDIA_SADTALKER_PYTHON", None)
             assert len(catalog["avatars"]) == 3 and catalog["voices"]
-            assert catalog["providers"] == ["sadtalker", "livetalking", "mock"]
+            assert catalog["providers"] == ["sadtalker", "mock"]  # LiveTalking 未配置即隐藏
+            assert "livetalking" in catalog["models"]  # 模型表保留，配置后即出现
             assert bare["sadtalker_configured"] is False
             assert catalog["provider_voices"]["livetalking"] == catalog["voices"]
             assert catalog["allow_mock"] is True
