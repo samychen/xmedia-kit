@@ -36,7 +36,11 @@ def mock_allowed():
 
 
 def catalog(project_root):
-    providers = ["sadtalker", "livetalking"]
+    providers = ["sadtalker"]
+    # LiveTalking 仅在真实配置时显示，避免不可用的死选项（需要外部
+    # GPU 服务 + WebRTC + Playwright 浏览器内核，属可选实时能力）。
+    if livetalking_url():
+        providers.append("livetalking")
     if mock_allowed():
         providers.append("mock")
     livetalking_ids = sorted(livetalking_avatar_map())
