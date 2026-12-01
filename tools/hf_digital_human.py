@@ -70,6 +70,14 @@ def piper_bin():
     return os.path.expanduser(os.environ.get("XMEDIA_PIPER_BIN", default))
 
 
+def piper_cmd():
+    """Piper 调用形式: 独立二进制优先, 否则 python -m piper（pip 安装路径）。"""
+    bin_path = piper_bin()
+    if os.path.isfile(bin_path):
+        return [bin_path]
+    return [sadtalker_python(), "-m", "piper"]
+
+
 def piper_voices_dir():
     return os.path.expanduser(os.environ.get(
         "XMEDIA_PIPER_VOICES_DIR", PIPER_DEFAULT_VOICES_DIR))
@@ -321,8 +329,8 @@ def generate_sadtalker(opts, project_root, progress):
     if not (os.path.isfile(os.path.join(home, "inference.py"))
             and os.path.isfile(engine_py)):
         raise RuntimeError(
-            "未部署 SadTalker：请将仓库克隆到 ~/.xmedia/engines/SadTalker，"
-            "并创建 sadtalker-venv 虚拟环境（torch + requirements）")
+            "未部署 SadTalker：运行 bash tools/dh_setup.sh 一键部署"
+            "（引擎 + 权重 + 音色 + 环境）")
     voice_path = os.path.join(piper_voices_dir(), opts["voice"] + ".onnx")
     if not os.path.isfile(voice_path):
         raise RuntimeError("未找到 Piper 音色文件：" + opts["voice"])
@@ -334,7 +342,7 @@ def generate_sadtalker(opts, project_root, progress):
         wav = os.path.join(tmp, "speech.wav")
         progress(10, "Piper 本地合成语音")
         tts = subprocess.run(
-            [piper_bin(), "--model", voice_path, "--output_file", wav],
+            [*piper_cmd(), "--model", voice_path, "--output_file", wav],
             input=opts["script"].encode("utf-8"), capture_output=True,
             timeout=300, env=_piper_env())
         if tts.returncode != 0 or not os.path.isfile(wav):
