@@ -231,6 +231,14 @@ for (var rk in rightRailMap) {
   (function (name, id) { $(id).onclick = function () { railRight(name); }; })(rk, rightRailMap[rk]);
 }
 
+/* 顶栏「首页」不整页跳转（避免白屏突兀），改为在左栏内联打开项目面板。 */
+if ($("crumb-home")) {
+  $("crumb-home").onclick = function (ev) {
+    ev.preventDefault();
+    railLeft("projects");
+  };
+}
+
 /* 收展左右面板时 center 尺寸连续变化：用 ResizeObserver 实时重算预览缩放，
    让画布随 grid 过渡平滑跟随，而不是收展后一次性跳到最终尺寸（跳变）。 */
 if (window.ResizeObserver && $("pvwrap")) {
