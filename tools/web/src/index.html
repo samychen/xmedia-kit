@@ -53,11 +53,13 @@
       <div id="ask-cfg" style="display:none">
         <div class="ask-cfg-row">
           <input id="ask-cfg-ep" autocomplete="off" spellcheck="false"
-                 placeholder="接口地址，如 https://api.openai.com/v1/chat/completions">
+                 placeholder="接口地址，留空自动填 DeepSeek">
         </div>
         <div class="ask-cfg-row">
-          <input id="ask-cfg-model" autocomplete="off" spellcheck="false"
-                 placeholder="模型名，如 gpt-4o-mini / deepseek-chat">
+          <select id="ask-cfg-model" autocomplete="off">
+            <option value="deepseek-chat">deepseek-chat（V3 · 通用对话/创作）</option>
+            <option value="deepseek-reasoner">deepseek-reasoner（R1 · 深度推理）</option>
+          </select>
           <input id="ask-cfg-key" type="password" autocomplete="off"
                  placeholder="API Key（留空保持不变）">
         </div>
