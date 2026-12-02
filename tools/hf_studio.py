@@ -3233,7 +3233,7 @@ class StudioServer:
         return {"endpoint": ep, "api_key": key, "model": model,
                 "configured": bool(ep)}
 
-    def _run_agent(self, message, context=None, on_step=None):
+    def _run_agent(self, message, context=None, on_step=None, on_phase=None):
         import hf_agent
         with self._lock:
             before_scenes = copy.deepcopy(
@@ -3244,7 +3244,8 @@ class StudioServer:
             hist = self._chat_history_tail()
         result = hf_agent.handle(
             message, cur_spec, spec_root, context=context,
-            history=hist, llm_config=llm_cfg, on_step=on_step)
+            history=hist, llm_config=llm_cfg, on_step=on_step,
+            on_phase=on_phase)
         out = {"reply": result.get("reply", ""), "mode": result.get("mode"),
                "action": result.get("action"),
                "suggestions": result.get("suggestions") or [],
@@ -3602,7 +3603,16 @@ class StudioServer:
                 job["tail"] = label + ("…" if status == "running" else "")
 
         try:
-            out = self._run_agent(message, context=context, on_step=_on_step)
+            # 流式决策过程: LLM 增量实时写入 tail，前端 650ms 轮询即见
+            stream_buf = []
+
+            def on_phase(piece):
+                stream_buf.append(str(piece))
+                with self._lock:
+                    job["tail"] = ("…" + "".join(stream_buf))[-260:]
+
+            out = self._run_agent(message, context=context, on_step=_on_step,
+                                  on_phase=on_phase)
             has_spec = "spec" in out
             tts_note = ""
             if has_spec and out.get("mode") == "llm-multistep":

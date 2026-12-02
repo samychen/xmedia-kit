@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""hf_agent LLM 路径增强 smoke：原生多轮 / 自修复重试 / multistep 风格延续。
+"""hf_agent LLM 路径增强 smoke：原生多轮 / 自修复重试 / multistep 风格延续 /
+SSE 流式（delta 回调 + 回退兼容）。全程 mock，无网络。
 
-全程 mock _call_llm_json（无网络）；在仓库根目录运行:
-    python3 tests/unit/hf_agent_llm_smoke.py
+运行: python3 tests/unit/hf_agent_llm_smoke.py
 """
+import json
 import os
 import sys
 
@@ -13,6 +14,7 @@ def main():
         os.path.dirname(os.path.abspath(__file__)))), "tools"))
     import hf_agent
 
+    real_llm = hf_agent._call_llm_json   # 保存真实现供流式单测使用
     calls = []
 
     def fake_llm(messages, llm_config=None, **kw):
@@ -37,8 +39,8 @@ def main():
     history = [{"user": "把背景改成深蓝", "assistant": "已把背景改为深蓝。"},
                {"user": "再加一个数据卡", "assistant": "已加数据卡。"}]
     fake_llm.responses = [{"reply": "好", "spec": base_spec}]
-    out = hf_agent.handle("让这支视频更有电影质感", base_spec, llm_config=llm_cfg,
-                          history=history)
+    out = hf_agent.handle("让这支视频更有电影质感", base_spec,
+                          llm_config=llm_cfg, history=history)
     assert out["mode"] == "llm", out.get("mode")
     msgs = calls[-1]
     assert msgs[0]["role"] == "system", "system 提示词应在首位"
@@ -58,7 +60,8 @@ def main():
         {"reply": "已修正", "spec": base_spec},                # 重试: 好
     ]
     calls.clear()
-    out = hf_agent.handle("让这支视频更有电影质感", base_spec, llm_config=llm_cfg)
+    out = hf_agent.handle("让这支视频更有电影质感", base_spec,
+                          llm_config=llm_cfg)
     assert out["mode"] == "llm" and out.get("spec"), out.get("mode")
     assert len(calls) == 2, f"应恰好重试一次，实际 {len(calls)} 次"
     retry_payload = calls[1][-1]["content"]
@@ -72,25 +75,92 @@ def main():
         {"reply": "还改", "spec": bad_spec},
         {"reply": "再改", "spec": bad_spec},
     ]
-    out = hf_agent.handle("让这支视频更有电影质感", base_spec, llm_config=llm_cfg)
+    out = hf_agent.handle("让这支视频更有电影质感", base_spec,
+                          llm_config=llm_cfg)
     assert out["mode"] == "help" and "未能应用" in out["reply"], out
     print("  ok[3] 重试耗尽退回帮助文案")
 
     # ---------- 4. multistep 风格延续: 计划载荷带历史方向与设计特征 ----------
     fake_llm.responses = [
         {"reply": "方案", "scenes": [{"title": "开场", "duration": 3}]},   # plan
-        {"html": "<div class='wrap'>hi</div>", "css": ".wrap{color:#fff}"},  # scene
+        {"html": "<div class='wrap'>hi</div>",
+         "css": ".wrap{color:#fff}"},                                      # scene
     ]
     calls.clear()
-    out = hf_agent.handle("照这个感觉重做一条品牌介绍", base_spec, llm_config=llm_cfg,
-                          history=history)
+    out = hf_agent.handle("照这个感觉重做一条品牌介绍", base_spec,
+                          llm_config=llm_cfg, history=history)
     assert out["mode"] == "llm-multistep", out.get("mode")
     plan_msgs = calls[0]
     plan_payload = plan_msgs[-1]["content"]
-    assert "照这个感觉重做一条品牌介绍" in plan_payload and "recent_directions" in plan_payload, \
-        "计划载荷应包含近期方向"
+    assert "照这个感觉重做一条品牌介绍" in plan_payload \
+        and "recent_directions" in plan_payload, "计划载荷应包含近期方向"
     assert "把背景改成深蓝" in plan_payload, "近期指令应进入风格延续上下文"
     print("  ok[4] multistep 计划载荷带风格延续上下文")
+
+    # ---------- 5. SSE 流式: delta 实时回调 + 完整 JSON 解析 ----------
+    def _sse(piece):
+        return ("data: " + json.dumps(
+            {"choices": [{"delta": {"content": piece}}]}) + "\n\n").encode()
+
+    class _FakeStream:
+        def __init__(self, lines):
+            self._lines = lines
+
+        def __iter__(self):
+            return iter(self._lines)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class _FakeResp:
+        def __init__(self, body):
+            self._b = body
+
+        def read(self):
+            return self._b
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    sse_lines = [_sse('{"reply": "hi"'), _sse(', "spec": null}'),
+                 b"data: [DONE]\n\n"]
+    real_urlopen = hf_agent.urllib.request.urlopen
+    seen_payloads = []
+    try:
+        hf_agent.urllib.request.urlopen = \
+            lambda req, timeout=None: seen_payloads.append(req) \
+            or _FakeStream(sse_lines)
+        deltas = []
+        out = real_llm([{"role": "user", "content": "x"}],
+                       llm_config=llm_cfg, on_delta=deltas.append)
+        assert out == {"reply": "hi", "spec": None}, out
+        assert len(deltas) == 2, f"应有 2 次 delta 回调，实际 {len(deltas)}"
+        assert any(b'"stream": true' in r.data for r in seen_payloads), \
+            "流式请求应带 stream:true"
+        print("  ok[5] SSE 流式: delta 回调 + JSON 拼接解析")
+    finally:
+        hf_agent.urllib.request.urlopen = real_urlopen
+
+    # ---------- 6. 无 on_delta → 保持非流式请求 ----------
+    nonstream_body = json.dumps(
+        {"choices": [{"message": {"content": '{"reply": "x"}'}}]}).encode()
+    try:
+        hf_agent.urllib.request.urlopen = \
+            lambda req, timeout=None: seen_payloads.append(req) \
+            or _FakeResp(nonstream_body)
+        out = real_llm([{"role": "user", "content": "x"}], llm_config=llm_cfg)
+        assert out == {"reply": "x"}, out
+        assert b'"stream"' not in seen_payloads[-1].data, \
+            "无 on_delta 时不应带 stream:true"
+        print("  ok[6] 无 on_delta 保持非流式兼容")
+    finally:
+        hf_agent.urllib.request.urlopen = real_urlopen
 
     print("hf_agent llm smoke: ALL PASS")
 
