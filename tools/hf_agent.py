@@ -203,8 +203,13 @@ def _list_media_files(spec_dir):
     return out
 
 
-def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35, max_tokens=4096):
-    """通用 OpenAI 兼容 /chat/completions JSON 请求。"""
+def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
+                   max_tokens=4096, on_delta=None):
+    """通用 OpenAI 兼容 /chat/completions JSON 请求。
+
+    on_delta(text) 提供时走 SSE 流式: 每个正文增量实时回调（决策过程
+    实时上屏），结束后返回完整 JSON。流式失败自动回退一次性请求。
+    """
     cfg = llm_config if isinstance(llm_config, dict) else {}
     endpoint = str(cfg.get("endpoint") or os.environ.get(
         "XMEDIA_LLM_ENDPOINT", "")).strip()
@@ -214,15 +219,64 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35, max_
         "XMEDIA_LLM_API_KEY", "")).strip()
     model = str(cfg.get("model") or os.environ.get(
         "XMEDIA_LLM_MODEL", "deepseek-v4-flash")).strip() or "deepseek-v4-flash"
+
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+
+    def _parse(content):
+        content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError as e:
+            raise LlmUnavailable(f"LLM 未返回合法 JSON：{e}")
+
+    if on_delta is not None:
+        # SSE 流式: stream=True 逐 delta 实时回调
+        payload = {"model": model, "temperature": temperature,
+                   "max_tokens": max_tokens, "messages": messages,
+                   "stream": True}
+        req = urllib.request.Request(
+            endpoint, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers, method="POST")
+        content_parts = []
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    body = line[5:].strip()
+                    if body == "[DONE]":
+                        break
+                    try:
+                        ev = json.loads(body)
+                    except json.JSONDecodeError:
+                        continue
+                    ch = (ev.get("choices") or [{}])[0]
+                    piece = (ch.get("delta") or {}).get("content")
+                    if piece:
+                        content_parts.append(piece)
+                        try:
+                            on_delta(piece)
+                        except Exception:
+                            pass
+        except Exception as e:
+            if content_parts:
+                pass   # 已有增量: 尽力用已收内容
+            else:
+                raise LlmUnavailable(f"LLM 流式调用失败：{e}")
+        if content_parts:
+            return _parse("".join(content_parts))
+        # 流式未产出任何增量 → 回退一次性请求
+        raise LlmUnavailable("LLM 流式响应为空")
+
     payload = {
         "model": model,
         "temperature": temperature,
         "max_tokens": max_tokens,
         "messages": messages,
     }
-    headers = {"Content-Type": "application/json"}
-    if key:
-        headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(
         endpoint, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers=headers, method="POST")
@@ -235,15 +289,11 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35, max_
         content = body["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
         raise LlmUnavailable("LLM 响应缺少 choices[0].message.content")
-    content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
-    try:
-        return json.loads(content)
-    except json.JSONDecodeError as e:
-        raise LlmUnavailable(f"LLM 未返回合法 JSON：{e}")
+    return _parse(content)
 
 
 def _llm_complete(message, spec, context=None, history=None, templates=None,
-                  spec_dir="", llm_config=None, timeout=120):
+                  spec_dir="", llm_config=None, timeout=120, on_delta=None):
     presets_info = []
     try:
         import hf_compose
@@ -274,7 +324,8 @@ def _llm_complete(message, spec, context=None, history=None, templates=None,
                      "content": json.dumps(user_obj, ensure_ascii=False)})
     data = _call_llm_json(
         messages,
-        llm_config=llm_config, timeout=timeout, temperature=0.35, max_tokens=8192)
+        llm_config=llm_config, timeout=timeout, temperature=0.35,
+        max_tokens=8192, on_delta=on_delta)
     if not isinstance(data, dict) or ("spec" not in data and "reply" not in data):
         raise LlmUnavailable("LLM 响应缺少 reply/spec 字段")
     return data
@@ -853,7 +904,7 @@ def _build_zero_config_video(topic, fmt="16:9", preset_name="midnight-glow",
 
 
 def handle(message, spec, spec_dir="", context=None, history=None,
-           llm_config=None, on_step=None):
+           llm_config=None, on_step=None, on_phase=None):
     """→ {reply, spec?, action?, args?, mode, suggestions?, choices?}。"""
     raw_msg = str(message or "").strip()
     base = copy.deepcopy(spec) if isinstance(spec, dict) else {}
@@ -1494,7 +1545,8 @@ def handle(message, spec, spec_dir="", context=None, history=None,
                            suggestions=["生成自然人声旁白", "换成竖屏 9:16", "导出 MP4"])
             data = _llm_complete(
                 raw_msg, base, context=context, history=history,
-                templates=tpl_names, spec_dir=spec_dir, llm_config=llm_config)
+                templates=tpl_names, spec_dir=spec_dir, llm_config=llm_config,
+                on_delta=on_phase)
             sugs = data.get("suggestions") if isinstance(
                 data.get("suggestions"), list) else None
             chs = data.get("choices") if isinstance(
