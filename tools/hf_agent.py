@@ -213,7 +213,7 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35, max_
     key = str(cfg.get("api_key") or os.environ.get(
         "XMEDIA_LLM_API_KEY", "")).strip()
     model = str(cfg.get("model") or os.environ.get(
-        "XMEDIA_LLM_MODEL", "gpt-4o-mini")).strip() or "gpt-4o-mini"
+        "XMEDIA_LLM_MODEL", "deepseek-v4-flash")).strip() or "deepseek-v4-flash"
     payload = {
         "model": model,
         "temperature": temperature,
@@ -453,6 +453,85 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             crafted[idx] = sc_obj
 
     _emit(2, f"已完成 {len(crafted)} 个 HTML + SVG 镜头精雕", "done")
+
+    # ---- P0 反馈回路: 静态启发式质量检查 → 未过检镜头带问题清单精修一轮 ----
+    def _scene_quality_issues(html, css, bg):
+        issues = []
+        if len(html) < 600:
+            issues.append("场景内容过薄（HTML 不足 600 字符），视觉表现力不足")
+        if "anim" not in html:
+            issues.append("未使用任何 GSAP 动效类（anim/anim-pop/anim-draw/anim-bar），画面将完全静止")
+        if re.search(r"https?://", html):
+            issues.append("包含外部 http(s) 链接（引擎禁止，无法离线渲染）")
+        if re.search(r"<script", html, re.I):
+            issues.append("包含 <script> 标签（引擎禁止）")
+        sizes = [int(s) for s in re.findall(r"font-size:\s*(\d+)px", html + " " + (css or ""))]
+        if sizes:
+            small = [s for s in sizes if s < 18]
+            if small:
+                issues.append(f"存在过小字号（{min(small)}px < 18px），1080p 画布上不可读")
+            if max(sizes) < 56:
+                issues.append("缺少 56px+ 的主视觉字号，画面焦点不足")
+        def _lum(hexc):
+            hexc = hexc.lstrip('#')
+            if len(hexc) != 6:
+                return None
+            try:
+                r, g, b = (int(hexc[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            except ValueError:
+                return None
+            lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+            return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        lbg = _lum(str(bg or ''))
+        if lbg is not None:
+            for m in re.findall(r"color:\s*(#[0-9a-fA-F]{6})", (css or "") + " " + html)[:12]:
+                lt = _lum(m)
+                if lt is None:
+                    continue
+                ratio = (max(lbg, lt) + 0.05) / (min(lbg, lt) + 0.05)
+                if ratio < 3.0:
+                    issues.append(f"文本色 {m} 与底色对比度不足（{ratio:.1f}:1 < 3:1）")
+                    break
+        return issues
+
+    def _refine_one(idx, sc, issues):
+        user_payload = {
+            "scene_index": idx + 1,
+            "scene_html": sc.get("html"),
+            "scene_css": sc.get("css"),
+            "scene_bg": sc.get("bg"),
+            "issues": issues,
+            "task": "按 issues 逐条修正这个镜头的 HTML/CSS：保持整体构图与品牌配色，"
+                    "只修问题点。输出 {\"html\": \"...\", \"css\": \"...\"}（同样的 JSON 约定）。",
+        }
+        try:
+            res = _call_llm_json(
+                [{"role": "system", "content": sys_scene},
+                 {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}],
+                llm_config=llm_config, timeout=60, temperature=0.3, max_tokens=4096)
+            html_new = str(res.get("html") or "").strip()
+            if html_new and not re.search(r"https?://", html_new) \
+                    and "<script" not in html_new.lower():
+                sc["html"] = html_new
+                sc["css"] = str(res.get("css") or sc.get("css") or "")
+                return True
+        except Exception:
+            pass
+        return False
+
+    refine_jobs = [(i, sc, _scene_quality_issues(sc.get("html") or "",
+                                                sc.get("css") or "",
+                                                sc.get("bg")))
+                   for i, sc in enumerate(crafted) if sc.get("type") == "html"]
+    refine_jobs = [(i, sc, iss) for i, sc, iss in refine_jobs if iss]
+    if refine_jobs:
+        _emit(2, f"{len(refine_jobs)} 个镜头未过质量检查，逐镜精修中", "running")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as rpool:
+            rfuts = [rpool.submit(_refine_one, i, sc, iss)
+                     for i, sc, iss in refine_jobs]
+            fixed = sum(1 for rf in rfuts if rf.result())
+        _emit(2, f"精修完成：修正 {fixed}/{len(refine_jobs)} 个镜头", "done")
+    # ---- 反馈回路结束 ----
 
     new_spec = {
         "schema_version": "1.0",
