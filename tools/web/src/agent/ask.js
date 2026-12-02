@@ -436,8 +436,19 @@ function bindHeadControls() {
     cfgBtn.classList.toggle("on", open);
     if (open) {
       api("/api/agent/config").then(function (c) {
-        $("ask-cfg-ep").value = c.endpoint || "";
-        $("ask-cfg-model").value = c.model || "gpt-4o-mini";
+        var epInput = $("ask-cfg-ep");
+        epInput.value = c.endpoint || "https://api.deepseek.com/chat/completions";
+        var modelSel = $("ask-cfg-model");
+        var cur = c.model || "deepseek-chat";
+        var known = Array.prototype.some.call(modelSel.options,
+          function (o) { return o.value === cur; });
+        if (!known && cur) {
+          var opt = document.createElement("option");
+          opt.value = cur;
+          opt.textContent = cur + "（环境变量配置）";
+          modelSel.appendChild(opt);
+        }
+        modelSel.value = cur;
         $("ask-cfg-key").value = "";
       }).catch(function () {});
     }
