@@ -1,5 +1,5 @@
 import { renderInspector } from "./inspector.js";
-import { recompose } from "./status.js";
+import { recompose, refresh } from "./status.js";
 import { api } from "../shared/api-client.js";
 import { seekTo } from "../preview/driver.js";
 import { escHtml, log, $ } from "../shared/dom.js";
@@ -247,6 +247,7 @@ function syncHtmlSceneToSpec() {
 
 var curFilesDir = "";
 var playingFile = "";
+var previewPath = "";
 
 function stopPreviewAudio() {
   var box = $("files-preview");
@@ -263,6 +264,7 @@ function showFilePreviewBox(m, kind) {
   var box = $("files-preview");
   if (!box) return;
   stopPreviewAudio();
+  previewPath = m;
   box.replaceChildren();
   var src = "/" + m.replace(/^\/+/, "");
   var head = document.createElement("div");
@@ -279,7 +281,12 @@ function showFilePreviewBox(m, kind) {
   }
   var close = document.createElement("button");
   close.className = "mini"; close.type = "button"; close.textContent = "×";
-  close.onclick = function () { stopPreviewAudio(); box.style.display = "none"; renderFilesPanel(); };
+  close.onclick = function () {
+    stopPreviewAudio();
+    previewPath = "";
+    box.style.display = "none";
+    renderFilesPanel();
+  };
   head.appendChild(close);
   box.appendChild(head);
   if (kind === "image") {
@@ -368,6 +375,16 @@ export function renderFilesPanel() {
     ? state.project_files.slice()
     : (state.media_files || []).slice();
   var scenes = (state.spec && state.spec.scenes) || [];
+  // 文件被清理后关闭残留的预览框，避免继续显示已不存在的资源
+  if (previewPath && allItems.indexOf(previewPath) < 0) {
+    previewPath = "";
+    stopPreviewAudio();
+    var pbox = $("files-preview");
+    if (pbox) {
+      pbox.style.display = "none";
+      pbox.replaceChildren();
+    }
+  }
 
   crumb.replaceChildren();
   if (curFilesDir) {
@@ -733,6 +750,18 @@ export function switchRightPanel(name) {
 export function bindRightTabs() {
   if ($("layers-search")) $("layers-search").oninput = renderLayersPanel;
   if ($("files-search")) $("files-search").oninput = renderFilesPanel;
+  if ($("files-gc")) $("files-gc").onclick = function () {
+    if (!confirm("清理不再被时间轴引用的 TTS 缓存与旧导出？\n" +
+                 "文件会移到项目 .trash 目录，可恢复。")) return;
+    api("/api/assets/gc", { include_exports: true }).then(function (r) {
+      var n = (r.moved || []).length;
+      log(n ? ("已清理 " + n + " 个未使用资源（.trash 可恢复）")
+            : "没有可清理的资源", n ? "ok" : "info");
+      return refresh(true);
+    }).catch(function (e) {
+      log("清理失败：" + e.message, "err");
+    });
+  };
 
   if ($("pv")) $("pv").addEventListener("load", function () {
     bindPreviewSelection();

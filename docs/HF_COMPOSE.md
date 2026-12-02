@@ -109,7 +109,7 @@ hyperframes.heygen.com/studio-app 及其 /first-video、/reference-video、
 | HF Studio app 能力 | xmedia-kit 现状 | 差距 / 替代路径 |
 |---|---|---|
 | Studio app 桌面应用（Electron，描述→agent 建片→改） | `hf_studio.py --serve` 本地浏览器 UI（Ask AI 对话 + 时间轴 + 预览，Playwright e2e 10 项） | 形态差异：浏览器版 vs 桌面版；CEF 壳可选 |
-| Studio app Home：项目管理（一句话 + Arc + 受众/音乐 → 建片）+ chat 主界面（agent 主导，Framey 引导） | **已支持**：`hf_studio.py --serve --home`——项目管理页（一句话 + Arc 下拉[5 个商业叙事 Arc] + 受众/音乐 → `/api/project/create` → hf_storyboard 骨架 → 项目目录 spec+contract → 项目列表 `/api/projects`，存 `~/.xmedia/projects/`）；chat 主界面化已升格：**对话面板常驻左栏第一面板**（默认 active，五面板 对话/场景/脚本/分镜/源码，fab 浮层移除，Ctrl/⌘+K 聚焦输入）；**agent 后端通用化**：`XMEDIA_AGENT_CMD`（JSON 数组/shell 串）接入任意 agent CLI（CodeBuddy/DeepSeek/aider 即插即用，XMEDIA_AGENT_NAME 显示名），CodeBuddy 已实测接入；**规则引擎 8 类高频指令**（副标题/场景色/转场/动画/插场景/模板场景/BGM 音量） | 部分：灵感 feed 不做（云社区） |
+| Studio app Home：项目管理（一句话 + Arc + 受众/音乐 → 建片）+ chat 主界面（agent 主导，Framey 引导） | **已支持**：`hf_studio.py --serve --home`——项目管理页（一句话 + Arc 下拉[5 个商业叙事 Arc] + 受众/音乐 → `/api/project/create` → hf_storyboard 骨架 → 项目目录 spec+contract → 项目列表 `/api/projects`，存 `~/.xmedia/projects/`）；已有项目时根路径直接 302 进最近编辑的项目（管理页仍可从 `/home` 或左栏「项目」进入；左栏「新建视频」用 `blank:true` 直接建空白工程留在编辑器）；chat 主界面化已升格：**对话面板常驻左栏第一面板**（默认 active，五面板 对话/场景/脚本/分镜/源码，fab 浮层移除，Ctrl/⌘+K 聚焦输入）；**agent 后端通用化**：`XMEDIA_AGENT_CMD`（JSON 数组/shell 串）接入任意 agent CLI（CodeBuddy/DeepSeek/aider 即插即用，XMEDIA_AGENT_NAME 显示名），CodeBuddy 已实测接入；**规则引擎 8 类高频指令**（副标题/场景色/转场/动画/插场景/模板场景/BGM 音量） | 部分：灵感 feed 不做（云社区） |
 | first-video：一句话→提问→storyboard 审批→成片 | **storyboard 已支持**：Studio 左栏「分镜」页签逐镜审阅——每镜**真实渲染帧**（/api/sb-frames：html_bake 低分辨率全段烘焙 → 场景中点抽帧，video 场景走连拍网格）+ 时机 + 文案，点画面选中联动 Inspector/时间轴/预览（不跳走），「改这镜」一键定位，卡上内联编辑文案/时长（应用走重组）；+ `launch` 四段式 + Ask AI 待应用队列 | 渲染前逐镜审阅闭环完成 |
 | Storyboard 工作流（prompting/design-systems）：叙事计划 → 逐帧落地 | **本地版已支持**：`xmedia storyboard <arc>`——商业叙事 Arc 模板库（launch / problem-solution / listicle / explainer / comparison），每帧带 HF 叙事词汇（type=persuasion=beat：hook/social_proof/cta · before-after/counterexample/callback · aha/resolve…）；`--message/--audience/--mood` 四要素产出骨架 spec + `spec.storyboard` 段（方向块：两色纪律/breather/负面清单——供 agent 模式读）；Studio 分镜卡显示叙事徽标 | HF 的 plan→build 由 agent 逐帧生成；本地版是确定性骨架（占位文案手工/agent 填），叙事纪律已**注入 agent prompt**（spec.storyboard.direction 存在时方向块进 agent 上下文，逐帧编辑必须遵守）；compose/validate 层为 warning 级校验（hf_validate 两色/breather/负面清单机器可查子集） |
 | first-video 卡片：四部分 + 网站扫描（读字体/色/logo） | `launch --hook/--proof/--turn/--cta --url`（`--url` 尽力抓网站**文案**） | 网站品牌扫描（色板/字体/logo 文件）不做；brand 走手工 CLI |
@@ -887,6 +887,7 @@ stdout 严格只输出 JSON-RPC 行，日志走 stderr。
 | POST | `/api/asr` | `{path, provider?, srt?, apply?}` → 字幕段；`apply` 直接写入 spec |
 | POST | `/api/import` | `{dir, asr?, captions?, endcard?, format?}` → 生成 spec 并重组 |
 | POST | `/api/import/undo` | 回滚到上一次导入前的 spec 快照 |
+| POST | `/api/assets/gc` | `{include_exports?}` 把不再被 spec 引用的生成资源（`voice/`、旧导出）移到项目 `.trash/`；删场景后自动触发（`include_exports` 仅清空时间轴时为真），撤销时回滚对应批次 |
 | GET | `/api/thumbs?path=&n=&w=&h=&s=&d=` | 片段缩略图：按 `s`/`d` 给定的源内窗口均匀抽帧（切割后各段各取各的区间），按窗口哈希缓存 |
 | POST | `/api/agent` | `{message}` → 规则/LLM → spec 变更或管线动作 → 自动重组 |
 | GET | `/api/digital-human/catalog` | 数字人 Provider、人物、音色、画幅与模型目录 |

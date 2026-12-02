@@ -1310,6 +1310,10 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
         durs.append(dur)
         trans.append(ttype)
     total_duration = max(track_cursors.values(), default=0.0)
+    if total_duration <= 0:
+        # 空时间轴（场景被全部删除）仍是合法工程：给 1s 占位时长，
+        # 否则契约校验报 data-duration=0 错误，Studio 显示红色校验失败。
+        total_duration = 1.0
 
     # GSAP 时间线（含分段字幕的点亮/熄灭 tween）
     timeline_js = gen_timeline_js(scenes, starts, durs, trans, trans_durs,

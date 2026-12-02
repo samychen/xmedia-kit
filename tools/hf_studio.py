@@ -2303,10 +2303,12 @@ class StudioServer:
         name = str(body.get("name") or "").strip()
         arc = str(body.get("arc") or "launch")
         message = str(body.get("message") or "").strip()
+        blank = bool(body.get("blank"))
         if not name:
             # Home 表单承诺「项目名（可选，默认自动）」：自动名 = Arc +
             # 时间戳（正则合法 + 可读），冲突追加序号。
-            name = f"{arc}-{time.strftime('%m%d-%H%M%S')}"
+            prefix = "video" if blank else arc
+            name = f"{prefix}-{time.strftime('%m%d-%H%M%S')}"
             root = self._projects_root()
             k = 2
             while os.path.isdir(os.path.join(root, name)):
@@ -2314,24 +2316,41 @@ class StudioServer:
                 k += 1
         if not re.fullmatch(r"[\w\-]+", name):
             raise RuntimeError("项目名只能是字母/数字/下划线/连字符")
-        if arc not in hf_storyboard.ARCS:
+        if not blank and arc not in hf_storyboard.ARCS:
             raise RuntimeError(f"未知 Arc「{arc}」")
-        if not message:
+        if not blank and not message:
             raise RuntimeError("缺 message（一句话论点）")
         d = os.path.join(self._projects_root(), name)
         if os.path.isdir(d):
             raise RuntimeError(f"项目 {name} 已存在")
         os.makedirs(d, exist_ok=True)
-        spec = hf_storyboard.build(
-            arc, message, audience=str(body.get("audience") or ""),
-            mood=str(body.get("mood") or ""),
-            fmt=str(body.get("format") or "9:16"),
-            fps=int(body.get("fps") or 30),
-            voice=str(body.get("voice") or "Tingting"))
-        spec["composition"]["id"] = name
+        if blank:
+            # 编辑器内「新建视频」：空白工程 + 一个标题占位镜，不跑向导
+            spec = {
+                "schema_version": "1.0",
+                "composition": {"id": name,
+                                "format": str(body.get("format") or "16:9"),
+                                "fps": int(body.get("fps") or 30)},
+                "sfx": {"enabled": True},
+                "transitions": {"type": "fade", "duration": 0.45},
+                "scenes": [{
+                    "type": "title", "kicker": "NEW PROJECT",
+                    "text": "新视频",
+                    "subtitle": "在左侧对话或属性面板开始编辑",
+                    "duration": 3, "bg": "#0f1117",
+                    "animation": "fade_in_up", "transition": "fade"}],
+            }
+        else:
+            spec = hf_storyboard.build(
+                arc, message, audience=str(body.get("audience") or ""),
+                mood=str(body.get("mood") or ""),
+                fmt=str(body.get("format") or "9:16"),
+                fps=int(body.get("fps") or 30),
+                voice=str(body.get("voice") or "Tingting"))
+            spec["composition"]["id"] = name
         # 品牌 kit 注入（HF brand kits 语义）：Make Something 向导显式
         # 选 kit > workspace default pin > 无品牌保持 Arc 默认色板。
-        brand_name = str(body.get("brand") or "").strip()
+        brand_name = "" if blank else str(body.get("brand") or "").strip()
         if not brand_name:
             try:
                 broot = os.path.expanduser(os.environ.get(
@@ -2368,9 +2387,10 @@ class StudioServer:
             findings, errors, _, _ = hf_validate.validate(self.current_html)
         # 首剪的听觉维度（HF first-cut 产出"能看能听"的一条）：旁白
         # 后台生成——用户跳进编辑器时分镜已就绪，TTS 完成后刷新即见。
-        # 线程失败静默（无 say/音色环境 TTS 失败是常态）。
-        threading.Thread(target=self._safe_tts, args=(spec_file,),
-                         daemon=True).start()
+        # 线程失败静默（无 say/音色环境 TTS 失败是常态）。空白工程不跑。
+        if not blank:
+            threading.Thread(target=self._safe_tts, args=(spec_file,),
+                             daemon=True).start()
         return {"name": name, "url": "/project/" + name,
                 "scenes": len(spec.get("scenes") or []),
                 "errors": errors}
@@ -2453,11 +2473,13 @@ class StudioServer:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             shutil.copyfile(builtin, dest)
 
-    def _apply_spec(self, spec):
-        """外部（Agent / import / LLM）产出的 spec 统一走校验 → 写回 → 重组。"""
+    def _apply_spec(self, spec, record=True):
+        """外部（Agent / import / LLM）产出的 spec 统一走校验 → 写回 → 重组。
+        撤销回放不记新快照（否则撤销栈会被撤销操作自身污染）。"""
         import hf_agent
         hf_agent.validate_spec(spec, self._spec_root())
-        self._record_run()
+        if record:
+            self._record_run()
         self._write_spec(spec)
         return self._compose()
 
@@ -2696,7 +2718,8 @@ class StudioServer:
             raise RuntimeError(f"run {idx} 没有可恢复的快照")
         runs = runs[:idx]
         self._save_runs(runs)
-        return self._apply_spec(spec_before)
+        self._restore_trash(run.get("gc_batch"))  # 只恢复这轮清理的资源
+        return self._apply_spec(spec_before, record=False)
 
     def _run_tts(self, expected_spec_path=None):
         with self._lock:
@@ -3219,7 +3242,112 @@ class StudioServer:
             root_dir,
             extra_exts={".json", ".html", ".md", ".txt", ".jsonl", ".css", ".js", ".srt", ".vtt"},
         )
-        return out
+
+    # 生成资源清理：删场景后把不再被 spec 引用的 TTS 缓存移到
+    # <项目>/.trash/<批次>/；时间轴清空时连旧导出与素材库（assets/、
+    # imported/）一起清。不直接删盘——撤销或手工都能找回。
+    _GEN_EXPORT_RE = re.compile(
+        r"^spec .+\.(?:mp4|webm|mov|html_elements\.json)$")
+    _GEN_ROOT_FILES = ("spec.voice.m4a", "spec.script.txt", "spec.narrated.json")
+
+    def _trash_root(self):
+        root = self.spec_dir
+        return os.path.join(root, ".trash") if root else None
+
+    def _gc_orphan_assets(self, include_exports=False):
+        """清理 spec 不再引用的生成资源，返回 {moved, batch}。
+        include_exports=True（时间轴已清空）时一并清理旧导出与素材库。"""
+        root = self.spec_dir
+        if not root or not os.path.isdir(root) or self.current_spec is None:
+            return {"moved": [], "batch": None}
+        spec_text = json.dumps(self.current_spec, ensure_ascii=False)
+        candidates = []
+        scan_dirs = ["voice"]
+        if include_exports:
+            scan_dirs += ["assets", "imported"]
+        for sub in scan_dirs:
+            base = os.path.join(root, sub)
+            if not os.path.isdir(base):
+                continue
+            for cur, dirs, files in os.walk(base):
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                for fn in files:
+                    if not fn.startswith("."):
+                        candidates.append(
+                            os.path.relpath(os.path.join(cur, fn), root))
+        if include_exports:
+            for fn in sorted(os.listdir(root)):
+                p = os.path.join(root, fn)
+                if (os.path.isfile(p) and not fn.startswith(".") and
+                        (self._GEN_EXPORT_RE.match(fn) or
+                         fn in self._GEN_ROOT_FILES)):
+                    candidates.append(fn)
+        batch = time.strftime("%Y%m%d-%H%M%S")
+        dest_root = os.path.join(self._trash_root(), batch)
+        n = 1
+        while os.path.exists(dest_root):   # 同一秒内多次清理不能合并批次
+            batch = time.strftime("%Y%m%d-%H%M%S") + f"-{n}"
+            dest_root = os.path.join(self._trash_root(), batch)
+            n += 1
+        moved = []
+        for rel in candidates:
+            if rel in spec_text or os.path.basename(rel) in spec_text:
+                continue
+            src = os.path.join(root, rel)
+            dest = os.path.join(dest_root, rel)
+            try:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                shutil.move(src, dest)
+                moved.append(rel)
+            except OSError:
+                continue
+        if moved:
+            try:
+                with open(os.path.join(dest_root, "manifest.json"),
+                          "w", encoding="utf-8") as f:
+                    json.dump({"ts": batch, "files": moved}, f,
+                              ensure_ascii=False)
+            except OSError:
+                pass
+        return {"moved": moved, "batch": batch if moved else None}
+
+    def _restore_trash(self, batch):
+        """撤销时把 .trash 中指定批次搬回原位（不覆盖现有文件）。"""
+        trash = self._trash_root()
+        root = self.spec_dir
+        if not batch or not trash or not root or not os.path.isdir(trash):
+            return 0
+        restored = 0
+        bdir = os.path.join(trash, batch)
+        if os.path.isdir(bdir):
+            for cur, dirs, files in os.walk(bdir):
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                for fn in files:
+                    if cur == bdir and fn == "manifest.json":
+                        continue
+                    src = os.path.join(cur, fn)
+                    dest = os.path.join(root, os.path.relpath(src, bdir))
+                    if os.path.exists(dest):
+                        continue
+                    try:
+                        os.makedirs(os.path.dirname(dest) or root,
+                                    exist_ok=True)
+                        shutil.move(src, dest)
+                        restored += 1
+                    except OSError:
+                        continue
+            shutil.rmtree(bdir, ignore_errors=True)
+        return restored
+
+    def _set_run_gc_batch(self, batch):
+        """把本次清理批次记到刚压入的 run 上，撤销时只回滚这一批。"""
+        if not batch:
+            return
+        runs = self._load_runs()
+        if not runs:
+            return
+        runs[-1]["gc_batch"] = batch
+        self._save_runs(runs)
 
     def _effective_llm_config(self):
         with self._lock:
@@ -3242,7 +3370,8 @@ class StudioServer:
         return {"endpoint": ep, "api_key": key, "model": model,
                 "configured": bool(ep)}
 
-    def _run_agent(self, message, context=None, on_step=None, on_phase=None):
+    def _run_agent(self, message, context=None, on_step=None, on_phase=None,
+                   should_cancel=None):
         import hf_agent
         with self._lock:
             before_scenes = copy.deepcopy(
@@ -3254,7 +3383,7 @@ class StudioServer:
         result = hf_agent.handle(
             message, cur_spec, spec_root, context=context,
             history=hist, llm_config=llm_cfg, on_step=on_step,
-            on_phase=on_phase)
+            on_phase=on_phase, should_cancel=should_cancel)
         out = {"reply": result.get("reply", ""), "mode": result.get("mode"),
                "action": result.get("action"),
                "suggestions": result.get("suggestions") or [],
@@ -3291,9 +3420,22 @@ class StudioServer:
                 out["error"] = emsg
                 out.setdefault("reply", "")
                 out["reply"] += f"（动作执行失败：{emsg}）"
+        steps = [{"kind": "think", "label": "解析指令并匹配处理规则",
+                  "status": "done"}]
+        if "spec" in result:
+            steps.append({"kind": "edit",
+                          "label": "应用 spec 变更并热重组预览",
+                          "status": "done"})
+        if action:
+            steps.append({"kind": "check", "label": f"执行动作：{action}",
+                          "status": "done"})
+        if out.get("error"):
+            steps.append({"kind": "stop", "label": "动作执行失败",
+                          "status": "done"})
+        out["steps"] = steps
         self._chat_log(message, out.get("reply", ""), out.get("mode") or "rule",
                        diff=out.get("diff"), suggestions=out.get("suggestions"),
-                       choices=out.get("choices"))
+                       choices=out.get("choices"), steps=steps)
         return out
 
     AGENT_CHAT_TIMEOUT_S = 900
@@ -3367,7 +3509,7 @@ class StudioServer:
         return {"ok": True}
 
     def _chat_log(self, message, reply, backend, diff=None, steps=None,
-                  suggestions=None, choices=None):
+                  suggestions=None, choices=None, thinking=None):
         """对话历史持久化：<spec 根>/chat.jsonl 逐行追加（失败不阻塞）。"""
         root = self._spec_root()
         if not root or not os.path.isdir(root):
@@ -3379,6 +3521,9 @@ class StudioServer:
             rec["diff"] = diff
         if steps:
             rec["steps"] = steps[-8:]
+        if thinking:
+            # 流式过程留档：刷新页面后仍可展开查看（限 4000 字符）
+            rec["thinking"] = str(thinking)[-4000:]
         if suggestions:
             rec["suggestions"] = suggestions[:4]
         if choices:
@@ -3561,7 +3706,9 @@ class StudioServer:
                            {"kind": "edit", "label": "构思分镜与自由 HTML 排版", "status": "running"}
                        ],
                        "spec_updated": False, "error": None, "done": False,
-                       "cancelled": False, "proc": None, "diff": []}
+                       "cancelled": False, "proc": None, "diff": [],
+                       "thinking": "", "started_at": time.time(),
+                       "spec_dir": self.spec_dir}
                 self.agent_jobs[job_id] = job
             th = threading.Thread(
                 target=self._llm_agent_chat_thread,
@@ -3588,7 +3735,9 @@ class StudioServer:
                    "steps": [{"kind": "think", "label": f"启动 {probe['cli']}",
                               "status": "running"}],
                    "spec_updated": False, "error": None, "done": False,
-                   "cancelled": False, "proc": None, "diff": []}
+                   "cancelled": False, "proc": None, "diff": [],
+                   "thinking": "", "started_at": time.time(),
+                   "spec_dir": self.spec_dir}
             self.agent_jobs[job_id] = job
         th = threading.Thread(
             target=self._agent_chat_thread,
@@ -3599,6 +3748,11 @@ class StudioServer:
 
     def _llm_agent_chat_thread(self, job, message, model_name, context=None):
         """后台线程调用已配置的 OpenAI 兼容 API 模型（如 DeepSeek）完成多步创作、TTS 合成与热重组。"""
+        import hf_agent
+
+        def _cancelled():
+            return bool(job.get("cancelled"))
+
         def _on_step(step_idx, label, status):
             with self._lock:
                 steps = job["steps"]
@@ -3619,12 +3773,16 @@ class StudioServer:
                 stream_buf.append(str(piece))
                 with self._lock:
                     job["tail"] = ("…" + "".join(stream_buf))[-260:]
+                    # 保留完整流式过程（截断尾部 8000 字符），任务结束后可展开查看
+                    job["thinking"] = "".join(stream_buf)[-8000:]
 
             out = self._run_agent(message, context=context, on_step=_on_step,
-                                  on_phase=on_phase)
+                                  on_phase=on_phase,
+                                  should_cancel=_cancelled)
             has_spec = "spec" in out
             tts_note = ""
-            if has_spec and out.get("mode") == "llm-multistep":
+            if (has_spec and out.get("mode") == "llm-multistep"
+                    and not _cancelled()):
                 scenes = (self.current_spec or {}).get("scenes") or []
                 if any(isinstance(s.get("narration"), str) and not s["narration"].lower().endswith((".wav", ".mp3", ".m4a")) for s in scenes):
                     _on_step(3, "合成自然人声旁白 (Edge-TTS) 并对齐时长", "running")
@@ -3654,13 +3812,29 @@ class StudioServer:
                 job["reply"] = (out.get("reply") or "已完成") + tts_note
                 job["error"] = out.get("error")
                 job["tail"] = job["reply"][:120]
-            self._chat_log(message, job["reply"], model_name)
+            self._chat_log(message, job["reply"], model_name,
+                           thinking=job.get("thinking"))
+        except hf_agent.AgentCancelled:
+            with self._lock:
+                for st in job["steps"]:
+                    st["status"] = "done"
+                job["steps"].append({"kind": "stop", "label": "已手动中止",
+                                     "status": "done"})
+                job["reply"] = "已取消本轮智能体执行。"
+                job["error"] = "cancelled"
+                job["tail"] = job["reply"]
         except Exception as e:
             with self._lock:
                 for st in job["steps"]:
                     st["status"] = "done"
-                job["reply"] = f"调用 {model_name} 失败：{e}"
-                job["error"] = str(e)
+                if job.get("cancelled"):
+                    job["steps"].append({"kind": "stop", "label": "已手动中止",
+                                         "status": "done"})
+                    job["reply"] = "已取消本轮智能体执行。"
+                    job["error"] = "cancelled"
+                else:
+                    job["reply"] = f"调用 {model_name} 失败：{e}"
+                    job["error"] = str(e)
                 job["tail"] = job["reply"][:120]
         finally:
             with self._lock:
@@ -3732,7 +3906,8 @@ class StudioServer:
                     with self._lock:
                         job["error"] = "timeout"
                         job["reply"] = f"智能体运行超时（{self.AGENT_CHAT_TIMEOUT_S}s）"
-                    self._chat_log(message, job["reply"], cli)
+                    self._chat_log(message, job["reply"], cli,
+                                   thinking=job.get("thinking"))
                     return
                 events = sel.select(timeout=0.5)
                 eof = False
@@ -3746,6 +3921,8 @@ class StudioServer:
                     if not line:
                         continue
                     raw_lines.append(line[:240])
+                    with self._lock:
+                        job["thinking"] = "\n".join(raw_lines)[-8000:]
                     obj = None
                     try:
                         obj = json.loads(line)
@@ -3797,7 +3974,8 @@ class StudioServer:
                                          "status": "done"})
                     job["reply"] = "已取消本轮智能体执行。"
                     job["error"] = "cancelled"
-                self._chat_log(message, "已取消本轮智能体执行。", cli)
+                self._chat_log(message, "已取消本轮智能体执行。", cli,
+                               thinking=job.get("thinking"))
                 return
             reply = (texts[-1] if texts else "").strip() or (
                 "\n".join(tool_steps[-3:]) or "（智能体无文本输出）")
@@ -3821,7 +3999,8 @@ class StudioServer:
                         before_scenes,
                         (self.current_spec or {}).get("scenes") or [])
                     job["error"] = None
-                self._chat_log(message, job["reply"], cli + "+fallback")
+                self._chat_log(message, job["reply"], cli + "+fallback",
+                               thinking=job.get("thinking"))
                 return
             if proc.returncode != 0 and not parsed:
                 err_tail = "\n".join(raw_lines[-8:]) or reply
@@ -3829,7 +4008,8 @@ class StudioServer:
                     job["spec_updated"] = spec_changed
                     job["reply"] = err_tail[-800:] or "智能体非零退出"
                     job["error"] = f"exit {proc.returncode}"
-                self._chat_log(message, job["reply"], cli)
+                self._chat_log(message, job["reply"], cli,
+                               thinking=job.get("thinking"))
                 return
             diff = []
             if spec_changed:
@@ -3849,12 +4029,14 @@ class StudioServer:
                 job["reply"] = reply[-2000:] or "（智能体无输出）"
                 job["diff"] = diff
             self._chat_log(message, job["reply"], cli, diff=diff,
+                           thinking=job.get("thinking"),
                            steps=job.get("steps"))
         except Exception as e:
             with self._lock:
                 job["error"] = str(e)
                 job["reply"] = f"智能体执行异常：{e}"
-            self._chat_log(message, job["reply"], cli)
+            self._chat_log(message, job["reply"], cli,
+                           thinking=job.get("thinking"))
         finally:
             if sel is not None:
                 try:
@@ -3868,6 +4050,21 @@ class StudioServer:
                 for st in job["steps"]:
                     st["status"] = "done"
 
+    def _active_agent_job(self):
+        """当前项目仍在运行的智能体任务：页面刷新后据此接回轮询。"""
+        root = os.path.realpath(self.spec_dir) if self.spec_dir else ""
+        with self._lock:
+            for job_id in sorted(self.agent_jobs):
+                job = self.agent_jobs[job_id]
+                if not job.get("running"):
+                    continue
+                jroot = job.get("spec_dir")
+                if root and jroot and os.path.realpath(jroot) != root:
+                    continue
+                return {"job": job_id, "agent": job.get("agent"),
+                        "started_at": job.get("started_at") or time.time()}
+        return {"job": None}
+
     def _agent_chat_status(self, job_id):
         with self._lock:
             job = self.agent_jobs.get(job_id)
@@ -3876,9 +4073,11 @@ class StudioServer:
             return {"running": bool(job.get("running", False)),
                     "done": bool(job.get("done", False)),
                     "cancelled": bool(job.get("cancelled", False)),
+                    "started_at": job.get("started_at"),
                     "agent": job.get("agent"),
                     "tail": job.get("tail", ""),
                     "steps": list(job.get("steps") or []),
+                    "thinking": job.get("thinking", ""),
                     "reply": job.get("reply", ""),
                     "spec_updated": bool(job.get("spec_updated", False)),
                     "diff": list(job.get("diff") or []),
@@ -3908,9 +4107,22 @@ def make_handler(server_ref):
             if path == "/":
                 # Home 模式（--home 启动）= 项目管理页（稳定启动器）；
                 # 直接指定契约页启动 = 编辑视图（旧行为兼容）。
+                # 已有项目时根路径直接进最近编辑的项目，不再停在项目管理页
+                # （管理/向导仍可从 /home 或左栏「项目」面板进入）。
                 if srv.home_mode or not srv.contract_path:
-                    self._send(200, home_html(srv._projects_list()),
-                               "text/html; charset=utf-8")
+                    projects = srv._projects_list()
+                    if srv.home_mode and projects:
+                        latest = max(projects,
+                                     key=lambda p: p.get("updated") or "")
+                        self.send_response(302)
+                        self.send_header(
+                            "Location", "/project/" +
+                            urllib.parse.quote(latest["name"]))
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                    else:
+                        self._send(200, home_html(projects),
+                                   "text/html; charset=utf-8")
                 else:
                     self._send(200, studio_ui(), "text/html; charset=utf-8")
             elif path == "/home":
@@ -3947,32 +4159,6 @@ def make_handler(server_ref):
                     })
                 items.insert(0, dict(BUILTIN_LOTTIE_TEMPLATE))
                 self._json({"templates": items})
-            elif path == "/api/inspirations":
-                # 灵感库（HF Inspirations 的本地对应）：内置示例 brief
-                # 一键新建——冷启动不用从零想 brief。
-                self._json({"inspirations": [
-                    {"id": "launch-20s", "arc": "launch",
-                     "title": "20 秒产品发布片",
-                     "hint": "钩子 → 亮点 → 证明 → 行动号召的标准四段",
-                     "message": "给团队发布我们的新工作流「一次搞定」，"
-                                "把发布节奏压缩到 20 秒"},
-                    {"id": "explainer-101", "arc": "explainer",
-                     "title": "一分钟讲清一件事",
-                     "hint": "是什么 → 为什么 → 怎么做的科普节奏",
-                     "message": "讲清楚我们的确定性视频管线是怎么工作的"},
-                    {"id": "listicle-3", "arc": "listicle",
-                     "title": "三个理由清单体",
-                     "hint": "编号列举，条目逐一点亮",
-                     "message": "换掉手工剪辑的三个理由"},
-                    {"id": "compare-orbit", "arc": "comparison",
-                     "title": "新旧方案对比",
-                     "hint": "之前/之后 双列擦入，证明差异化",
-                     "message": "手工剪辑对比确定性合成「一次合成永不翻车」"},
-                    {"id": "problem-fix", "arc": "problem-solution",
-                     "title": "痛点-方案钩子",
-                     "hint": "钩子抛出问题 → 方案反转 → 证明",
-                     "message": "切片发布还在被手工流程拖慢「从半天到一分钟」"},
-                ]})
             elif path == "/api/digital-human/catalog":
                 self._json(srv._digital_human_catalog())
             elif path.startswith("/api/digital-human/avatar/"):
@@ -4083,6 +4269,8 @@ def make_handler(server_ref):
                     self.path).query)
                 self._json(srv._agent_chat_status(
                     int((q.get("id") or ["0"])[0])))
+            elif path == "/api/agent/chat/active":
+                self._json(srv._active_agent_job())
             elif path == "/api/agent/history":
                 self._json({"history": srv._chat_history_tail(limit=40)})
             elif path == "/api/agent/config":
@@ -4274,9 +4462,22 @@ def make_handler(server_ref):
             try:
                 if path == "/api/recompose":
                     with srv._lock:
-                        srv.current_spec = body["spec"]
-                        srv._write_spec(srv.current_spec)
-                        self._json(srv._compose())
+                        prev = srv.current_spec or {}
+                        prev_scenes = len(prev.get("scenes") or [])
+                        new_spec = body["spec"]
+                        new_scenes = len((new_spec or {}).get("scenes") or [])
+                        if new_scenes < prev_scenes:
+                            # 删场景可撤销：先压快照，再写新 spec
+                            srv._record_run("删除场景", "studio")
+                        srv.current_spec = new_spec
+                        srv._write_spec(new_spec)
+                        result = srv._compose()
+                        if new_scenes < prev_scenes:
+                            result["gc"] = srv._gc_orphan_assets(
+                                include_exports=(new_scenes == 0))
+                            srv._set_run_gc_batch(
+                                (result.get("gc") or {}).get("batch"))
+                        self._json(result)
                 elif path == "/api/reference/video":
                     self._json(srv._set_ref_video(
                         str(body.get("path") or "")))
@@ -4369,6 +4570,10 @@ def make_handler(server_ref):
                 elif path == "/api/project/undo":
                     self._json({"composed": srv._undo_run(
                         int(body.get("run", -1)))})
+                elif path == "/api/assets/gc":
+                    with srv._lock:
+                        self._json(srv._gc_orphan_assets(
+                            include_exports=bool(body.get("include_exports"))))
                 elif path == "/api/asr":
                     import hf_asr
                     media = os.path.expanduser(str(
