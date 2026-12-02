@@ -288,9 +288,16 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
     except Exception as e:
         raise LlmUnavailable(f"LLM 调用失败：{e}")
     try:
-        content = body["choices"][0]["message"]["content"]
+        msg = body["choices"][0]["message"]
+        content = msg.get("content") or ""
     except (KeyError, IndexError, TypeError):
         raise LlmUnavailable("LLM 响应缺少 choices[0].message.content")
+    if not content.strip():
+        fr = body.get("choices", [{}])[0].get("finish_reason", "")
+        rc = len(str(msg.get("reasoning_content") or ""))
+        raise LlmUnavailable(
+            f"LLM 返回空正文（finish_reason={fr or 'unknown'}，"
+            f"思考 {rc} 字符）——多为思考预算耗尽 max_tokens，请重试")
     return _parse(content)
 
 
@@ -327,7 +334,7 @@ def _llm_complete(message, spec, context=None, history=None, templates=None,
     data = _call_llm_json(
         messages,
         llm_config=llm_config, timeout=timeout, temperature=0.35,
-        max_tokens=8192, on_delta=on_delta)
+        max_tokens=16384, on_delta=on_delta)
     if not isinstance(data, dict) or ("spec" not in data and "reply" not in data):
         raise LlmUnavailable("LLM 响应缺少 reply/spec 字段")
     return data
@@ -440,7 +447,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
     plan = _call_llm_json(
         [{"role": "system", "content": _PLAN_PROMPT},
          {"role": "user", "content": json.dumps(plan_user, ensure_ascii=False)}],
-        llm_config=llm_config, timeout=60, temperature=0.35, max_tokens=4096,
+        llm_config=llm_config, timeout=60, temperature=0.35, max_tokens=16384,
         on_delta=on_phase)
     scenes_plan = plan.get("scenes") or []
     if not isinstance(scenes_plan, list) or not scenes_plan:
@@ -469,7 +476,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
                 [{"role": "system", "content": sys_scene},
                  {"role": "user", "content": json.dumps(up, ensure_ascii=False)}],
                 llm_config=llm_config, timeout=75, temperature=0.4,
-                max_tokens=4096)
+                max_tokens=16384)
 
         def _mk_obj(res):
             html_str = str(res.get("html") or "").strip()
@@ -609,7 +616,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             res = _call_llm_json(
                 [{"role": "system", "content": sys_scene},
                  {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}],
-                llm_config=llm_config, timeout=60, temperature=0.3, max_tokens=4096)
+                llm_config=llm_config, timeout=60, temperature=0.3, max_tokens=16384)
             html_new = str(res.get("html") or "").strip()
             if html_new and not re.search(r"https?://", html_new)                     and "<script" not in html_new.lower():
                 sc["html"] = html_new
@@ -1623,7 +1630,7 @@ def handle(message, spec, spec_dir="", context=None, history=None,
                              "previous_output": candidate,
                              "current_spec": base}, ensure_ascii=False)}],
                          llm_config=llm_config, timeout=120,
-                         temperature=0.3, max_tokens=8192)
+                         temperature=0.3, max_tokens=16384)
                     candidate = fix.get("spec") or candidate
                     validate_spec(candidate, spec_dir)
                 return out(str(data.get("reply") or "已按指令更新 spec"),
