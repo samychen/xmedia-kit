@@ -400,7 +400,7 @@ def _is_full_creation_intent(msg, spec):
 
 
 def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None,
-                       history=None):
+                       history=None, on_phase=None):
     """多步导演流水线：1) 策划大纲与品牌 SVG → 2) 并发精雕每镜 HTML+CSS → 3) 组装与校验。"""
     import concurrent.futures
 
@@ -440,7 +440,8 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
     plan = _call_llm_json(
         [{"role": "system", "content": _PLAN_PROMPT},
          {"role": "user", "content": json.dumps(plan_user, ensure_ascii=False)}],
-        llm_config=llm_config, timeout=60, temperature=0.35, max_tokens=4096)
+        llm_config=llm_config, timeout=60, temperature=0.35, max_tokens=4096,
+        on_delta=on_phase)
     scenes_plan = plan.get("scenes") or []
     if not isinstance(scenes_plan, list) or not scenes_plan:
         raise LlmUnavailable("导演策划未返回有效分镜列表")
@@ -493,6 +494,15 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
         try:
             return _mk_obj(_attempt())
         except Exception as first_err:
+            # 诊断日志: 失败原因 + 响应结构摘要（stderr → Studio 进程输出）
+            print(f"[hf_agent] 镜{idx + 1} 生成失败: {type(first_err).__name__}: "
+                  f"{str(first_err)[:200]}", file=sys.stderr)
+            try:
+                res_keys = sorted(res.keys()) if isinstance(res, dict) else type(res).__name__
+                content_len = 0
+                print(f"[hf_agent] 镜{idx + 1} 响应结构: keys={res_keys}", file=sys.stderr)
+            except Exception:
+                pass
             # 自修复重试: 首次失败（多为 V4 思考过程污染/JSON 截断）时
             # 带错误反馈再试一次，仍失败才走基础类型兜底
             try:
@@ -1579,7 +1589,7 @@ def handle(message, spec, spec_dir="", context=None, history=None,
             if _is_full_creation_intent(raw_msg, base):
                 candidate, ms_reply = generate_multistep(
                     raw_msg, base, spec_dir=spec_dir, llm_config=llm_config,
-                    on_step=on_step, history=history)
+                    on_step=on_step, history=history, on_phase=on_phase)
                 return out(ms_reply, candidate, mode="llm-multistep",
                            suggestions=["生成自然人声旁白", "换成竖屏 9:16", "导出 MP4"])
             data = _llm_complete(

@@ -3224,6 +3224,15 @@ class StudioServer:
     def _effective_llm_config(self):
         with self._lock:
             cfg = dict(self._llm_config)
+        # 三级回退: 内存 → 环境变量 → 持久化文件（~/.xmedia/llm.json）
+        if not cfg.get("endpoint"):
+            cfg = {"endpoint": str(cfg.get("endpoint") or "")}
+            cfg_path = os.path.expanduser("~/.xmedia/llm.json")
+            try:
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    cfg = json.load(f)
+            except (OSError, ValueError):
+                pass
         ep = str(cfg.get("endpoint") or os.environ.get(
             "XMEDIA_LLM_ENDPOINT", "")).strip()
         key = str(cfg.get("api_key") or os.environ.get(
@@ -4417,12 +4426,27 @@ def make_handler(server_ref):
                     ep = str(body.get("endpoint") or "").strip()
                     if ep and not ep.lower().startswith(("http://", "https://")):
                         raise ValueError("LLM 接口地址须以 http:// 或 https:// 开头")
+                    api_key = str(body.get("api_key") or "").strip()
                     with srv._lock:
+                        old = dict(srv._llm_config or {})
+                        # Key 留空 = 保留现有 Key（前端承诺"留空保持不变"）
                         srv._llm_config = {
                             "endpoint": ep,
-                            "api_key": str(body.get("api_key") or "").strip(),
+                            "api_key": api_key or str(old.get("api_key") or ""),
                             "model": str(body.get("model") or "").strip(),
                         }
+                    # 持久化到用户目录（600 权限，仓库外），重启自动恢复
+                    try:
+                        cfg_path = os.path.expanduser("~/.xmedia/llm.json")
+                        os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+                        if ep:
+                            with open(cfg_path, "w", encoding="utf-8") as f:
+                                json.dump(srv._llm_config, f, ensure_ascii=False)
+                            os.chmod(cfg_path, 0o600)
+                        elif os.path.isfile(cfg_path):
+                            os.remove(cfg_path)   # 清空配置 = 清除持久化
+                    except OSError:
+                        pass
                     cfg = srv._effective_llm_config()
                     self._json({"ok": True, "configured": cfg["configured"],
                                 "endpoint": cfg["endpoint"],
