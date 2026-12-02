@@ -1583,7 +1583,11 @@ class StudioServer:
             import xmedia
             bake_args = (url, out, total, fps, w, h)
             bake = xmedia.bake_bin()
-            if bake:
+            # 网页场景（iframe）CEF 烘焙不会等 iframe 加载、也拦 file:// 子目录
+            # 资源，导出会是空白；含 iframe 时强制走 Playwright（已等待加载）。
+            has_iframe = any("<iframe" in (sc.get("html") or "")
+                             for sc in (spec.get("scenes") or []))
+            if bake and not has_iframe:
                 cmd = [
                     bake,
                     "--url", url, "--out", out,
@@ -2456,6 +2460,55 @@ class StudioServer:
         self._record_run()
         self._write_spec(spec)
         return self._compose()
+
+    def _import_web_scene(self, body):
+        """导入网页为 html 场景：本地 html 文件（data URL，存 assets/web/）
+        或外部网址（iframe src）。iframe 内可跑 JS、可加载整站。"""
+        if self.current_spec is None:
+            raise RuntimeError("未绑定 spec 文件")
+        import html as _html
+        import urllib.parse
+        root = self._spec_root()
+        url = str(body.get("url") or "").strip()
+        src = ""
+        if body.get("data"):
+            raw = str(body["data"])
+            name = os.path.basename(str(body.get("name") or "web.html"))
+            if not name.lower().endswith((".html", ".htm")):
+                name += ".html"
+            m = re.match(r"data:([^;,]*)(;base64)?,(.*)$", raw, re.S)
+            if not m:
+                raise RuntimeError("无效的 html 文件数据")
+            data = (base64.b64decode(m.group(3)) if m.group(2)
+                    else urllib.parse.unquote_to_bytes(m.group(3)))
+            d = os.path.join(root, "assets", "web")
+            os.makedirs(d, exist_ok=True)
+            safe = re.sub(r"[^\w.\-]", "_", name) or "web.html"
+            with open(os.path.join(d, safe), "wb") as fh:
+                fh.write(data)
+            src = "assets/web/" + safe
+        elif url:
+            if not re.match(r"^https?://", url, re.I):
+                raise RuntimeError("网址需以 http:// 或 https:// 开头")
+            src = url
+        else:
+            raise RuntimeError("请填写网址或选择本地 html 文件")
+        try:
+            dur = float(body.get("duration") or 6)
+        except (TypeError, ValueError):
+            dur = 6.0
+        dur = max(0.5, dur)
+        iframe = ('<iframe src="%s" style="width:100%%;height:100%%;border:0;'
+                  'display:block;background:#000" loading="lazy"></iframe>'
+                  % _html.escape(src, quote=True))
+        spec = copy.deepcopy(self.current_spec)
+        scenes = spec.setdefault("scenes", [])
+        scenes.append({"type": "html", "html": iframe, "css": "",
+                       "duration": dur, "bg": body.get("bg") or "#000000",
+                       "animation": "none", "transition": "none"})
+        composed = self._apply_spec(spec)
+        return {"scene_index": len(scenes) - 1, "src": src,
+                "composed": composed, "spec": self.current_spec}
 
     def _digital_human_catalog(self):
         import hf_digital_human
@@ -4314,6 +4367,8 @@ def make_handler(server_ref):
                     self._json(res)
                 elif path == "/api/import":
                     self._json(srv._run_import(body))
+                elif path == "/api/web-scene":
+                    self._json(srv._import_web_scene(body))
                 elif path == "/api/import/undo":
                     self._json(srv._undo_import())
                 elif path == "/api/digital-human/upload":

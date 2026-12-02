@@ -1,4 +1,5 @@
-import { $ } from "./shared/dom.js";
+import { $, log } from "./shared/dom.js";
+import { refresh } from "./panels/status.js";
 import { pvCmd, renderAudioBtn, seekTo, unlockPreviewAudio, updatePlayhead } from "./preview/driver.js";
 import { phFrame } from "./preview/playhead.js";
 import { fitPreview } from "./preview/zoom.js";
@@ -268,5 +269,55 @@ if ($("btn-theme")) {
     var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 忽略 */ }
     applyTheme(next);
+  };
+}
+
+/* ---------- 导入网页（本地 html 文件 / 网址 → iframe 场景） ---------- */
+function webStatus(t, c) {
+  var el = $("web-status");
+  if (el) { el.textContent = t || ""; el.className = t ? (c || "") : ""; }
+}
+if ($("btn-web")) {
+  $("btn-web").onclick = function () {
+    var d = $("web-panel");
+    if (d) { try { d.showModal(); } catch (e) { d.classList.add("open"); } }
+    webStatus("");
+  };
+  $("web-x").onclick = function () {
+    var d = $("web-panel"); if (d && d.open) d.close();
+  };
+  $("web-go").onclick = function () {
+    var btn = $("web-go");
+    var url = ($("web-url").value || "").trim();
+    var f = $("web-file").files && $("web-file").files[0];
+    var dur = parseFloat($("web-dur").value) || 6;
+    var payload = { duration: dur };
+    var submit = function () {
+      btn.disabled = true; webStatus("插入中…");
+      fetch("/api/web-scene", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).then(function (r) {
+        return r.json().then(function (j) {
+          if (!r.ok || j.error) throw new Error(j.error || ("HTTP " + r.status));
+          return j;
+        });
+      }).then(function (j) {
+        btn.disabled = false;
+        webStatus("已插入场景 #" + (j.scene_index + 1), "ok");
+        log("已导入网页场景：" + j.src, "ok");
+        var d = $("web-panel"); if (d && d.open) d.close();
+        refresh(true, j.scene_index);
+      }).catch(function (e) {
+        btn.disabled = false; webStatus("导入失败：" + e.message, "err");
+      });
+    };
+    if (f) {
+      var rd = new FileReader();
+      rd.onload = function () { payload.data = rd.result; payload.name = f.name; submit(); };
+      rd.onerror = function () { webStatus("读取文件失败", "err"); };
+      rd.readAsDataURL(f);
+    } else if (url) { payload.url = url; submit(); }
+    else { webStatus("请填写网址或选择本地 html 文件", "err"); }
   };
 }
