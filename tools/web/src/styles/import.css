@@ -132,3 +132,21 @@
 #imp-panel.fallback-open::before { content: ""; position: fixed;
   inset: 0; background: rgba(6, 6, 12, .62); backdrop-filter: blur(5px);
   z-index: -1; }
+
+/* 导入网页弹窗 */
+#web-panel { width: 460px; max-width: 92vw; border: 1px solid var(--line2);
+  border-radius: 16px; background: var(--panel); color: var(--ink); padding: 0; }
+#web-panel::backdrop { background: rgba(0, 0, 0, .5); }
+.web-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px;
+  border-bottom: 1px solid var(--line); }
+.web-head .t { font-size: 13px; font-weight: 700; }
+.web-head .s { font-size: 11px; color: var(--dim); margin-top: 2px; }
+.web-head .sp { flex: 1; }
+.web-head button { background: none; border: 0; color: var(--dim);
+  font-size: 18px; line-height: 1; cursor: pointer; }
+.web-head button:hover { color: var(--ink); }
+.web-body { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+#web-panel .imp-input, #web-panel #web-file { width: 100%; box-sizing: border-box; }
+#web-status { font-size: 11.5px; min-height: 15px; color: var(--dim); margin-top: 4px; }
+#web-status.ok { color: var(--ok); }
+#web-status.err { color: var(--err); }

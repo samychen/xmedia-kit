@@ -27,10 +27,13 @@ function parseArgs(argv) {
 }
 
 async function launchBrowser() {
+  // --allow-file-access-from-files：烘焙用 file:// 契约页，网页场景的 iframe
+  // 常引用子目录本地 html（assets/web/...），默认会被拦，必须放开。
+  const args = ["--allow-file-access-from-files"];
   for (const opts of [
-    { headless: true },
-    { headless: true, channel: "chrome" },
-    { headless: true, executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" },
+    { headless: true, args },
+    { headless: true, channel: "chrome", args },
+    { headless: true, executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", args },
   ]) {
     try { return await chromium.launch(opts); } catch (_) {}
   }
@@ -56,6 +59,22 @@ async function main() {
     await page.goto(args.url, { waitUntil: "load" });
     await page.evaluate(async () => {
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    });
+    // 网页场景（iframe）：load 事件后 iframe 内容仍是异步加载的，必须等每个
+    // iframe 就绪再截帧，否则导出的网页场景是空白。同源可直接读 readyState，
+    // 跨域（外部网址）读不到就等 load 事件 + 超时兜底。
+    await page.evaluate(async () => {
+      const frames = Array.from(document.querySelectorAll("iframe"));
+      await Promise.all(frames.map((f) => new Promise((resolve) => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        try {
+          if (f.contentDocument &&
+              f.contentDocument.readyState === "complete") return finish();
+        } catch (e) { /* 跨域 */ }
+        f.addEventListener("load", finish, { once: true });
+        setTimeout(finish, 4000);
+      })));
     });
 
     const meta = await page.evaluate(({ targetW, targetH }) => {

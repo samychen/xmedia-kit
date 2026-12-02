@@ -17,6 +17,7 @@
   <span class="sp"></span>
   <button class="btn" id="btn-import" title="导入本地素材：本机目录 / 选择文件" aria-label="导入本地素材：本机目录 / 选择文件">
     <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10.5v-8M5 5.5 8 2.5l3 3M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>导入素材</button>
+  <button class="btn" id="btn-web" title="导入网页（本地 html 文件或网址）作为 iframe 场景" aria-label="导入网页场景">导入网页</button>
   <button class="btn" id="btn-tts" title="对 spec 全场景生成旁白" aria-label="对 spec 全场景生成旁白">生成旁白</button>
   <button class="btn acc" id="btn-recompose" title="Ctrl/Cmd + Enter" aria-label="Ctrl/Cmd + Enter">重组合成</button>
   <button class="btn export" id="btn-bake" title="导出 MP4（尺寸 / 时长由 spec 自动推导）" aria-label="导出 MP4（尺寸 / 时长由 spec 自动推导）">导出 MP4</button>
@@ -556,6 +557,25 @@
     <button class="btn" id="imp-undo" type="button" title="把时间轴恢复到上一次导入之前" aria-label="把时间轴恢复到上一次导入之前">撤销导入</button>
     <button class="btn" id="imp-cancel" type="button">取消</button>
     <button class="btn acc" id="imp-go" type="button">导入到时间轴</button>
+  </div>
+</dialog>
+
+<dialog id="web-panel" aria-label="导入网页">
+  <div class="web-head">
+    <div><div class="t">导入网页</div><div class="s">本地 html 文件或网址 → iframe 场景（可跑 JS）</div></div>
+    <span class="sp"></span>
+    <button id="web-x" title="关闭（Esc）" aria-label="关闭">×</button>
+  </div>
+  <div class="web-body">
+    <label class="imp-label" for="web-url">网页地址（http / https）</label>
+    <input class="imp-input" id="web-url" autocomplete="off" spellcheck="false"
+           placeholder="https://example.com">
+    <div class="imp-note">或选择本地 html 文件（离线可导出，推荐）：</div>
+    <input type="file" id="web-file" accept=".html,.htm">
+    <label class="imp-label" for="web-dur" style="margin-top:10px;display:block">场景时长（秒）</label>
+    <input class="imp-input" id="web-dur" type="number" value="6" min="0.5" step="0.5">
+    <div id="web-status"></div>
+    <button class="btn acc" id="web-go" type="button" style="margin-top:12px;width:100%">插入网页场景</button>
   </div>
 </dialog>
 
