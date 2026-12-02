@@ -225,6 +225,8 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
         headers["Authorization"] = "Bearer " + key
 
     def _parse(content):
+        # DeepSeek V4 思考模式会把 <think> 推理过程混在 content 里，先剥掉
+        content = re.sub(r"<think>.*?</think>", "", content, flags=re.S)
         content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
         try:
             return json.loads(content)
@@ -458,11 +460,17 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             "brand": brand,
             "scene_plan": sc_plan,
         }
-        try:
-            res = _call_llm_json(
+        def _attempt(extra=None):
+            up = dict(user_payload)
+            if extra:
+                up.update(extra)
+            return _call_llm_json(
                 [{"role": "system", "content": sys_scene},
-                 {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}],
-                llm_config=llm_config, timeout=75, temperature=0.4, max_tokens=4096)
+                 {"role": "user", "content": json.dumps(up, ensure_ascii=False)}],
+                llm_config=llm_config, timeout=75, temperature=0.4,
+                max_tokens=4096)
+
+        def _mk_obj(res):
             html_str = str(res.get("html") or "").strip()
             css_str = str(res.get("css") or "").strip()
             if not html_str:
@@ -481,20 +489,35 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             if sc_plan.get("narration"):
                 sc_obj["narration"] = str(sc_plan["narration"]).strip()
             return idx, sc_obj
-        except Exception:
-            fallback = {
+
+        try:
+            return _mk_obj(_attempt())
+        except Exception as first_err:
+            # 自修复重试: 首次失败（多为 V4 思考过程污染/JSON 截断）时
+            # 带错误反馈再试一次，仍失败才走基础类型兜底
+            try:
+                res = _attempt({
+                    "retry_feedback": "上一次输出未能解析（%s）。"
+                                      "请只输出一个合法 JSON 对象："
+                                      "{\"html\": \"...\", \"css\": \"...\"}，"
+                                      "不要包含思考过程、markdown 代码块或任何额外文本。"
+                                      % str(first_err)[:120]})
+                return _mk_obj(res)
+            except Exception:
+                pass
+        fallback = {
                 "type": "title" if idx == 0 else "text",
                 "kicker": str(sc_plan.get("role") or "").upper(),
-                "text": str(sc_plan.get("title") or "场景"),
-                "subtitle": " · ".join(str(p) for p in (sc_plan.get("points") or [])[:3]),
-                "bg": str(sc_plan.get("bg") or "#111318"),
-                "duration": max(2.5, float(sc_plan.get("duration") or 4.0)),
-                "animation": "fade_in_up",
-                "transition": "fade",
-            }
-            if sc_plan.get("narration"):
-                fallback["narration"] = str(sc_plan["narration"]).strip()
-            return idx, fallback
+            "text": str(sc_plan.get("title") or "场景"),
+            "subtitle": " · ".join(str(p) for p in (sc_plan.get("points") or [])[:3]),
+            "bg": str(sc_plan.get("bg") or "#111318"),
+            "duration": max(2.5, float(sc_plan.get("duration") or 4.0)),
+            "animation": "fade_in_up",
+            "transition": "fade",
+        }
+        if sc_plan.get("narration"):
+            fallback["narration"] = str(sc_plan["narration"]).strip()
+        return idx, fallback
 
     crafted = [None] * len(scenes_plan)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
@@ -529,13 +552,15 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             issues.append("absolute 元素过多（" + str(n_abs) +
                           " 个）叠加出画负定位，排版层叠不可控；"
                           "主内容请用文档流 + flex/grid 布局")
-        sizes = [int(s) for s in re.findall(r"font-size:\s*(\d+)px", html + " " + (css or ""))]
+        sizes = [int(s) for s in re.findall(r"font-size:\s*(\d+)px",
+                                            html + " " + (css or ""))]
         if sizes:
             small = [s for s in sizes if s < 18]
             if small:
                 issues.append(f"存在过小字号（{min(small)}px < 18px），1080p 画布上不可读")
             if max(sizes) < 56:
                 issues.append("缺少 56px+ 的主视觉字号，画面焦点不足")
+
         def _lum(hexc):
             hexc = hexc.lstrip('#')
             if len(hexc) != 6:
@@ -546,9 +571,11 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
                 return None
             lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
             return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
         lbg = _lum(str(bg or ''))
         if lbg is not None:
-            for m in re.findall(r"color:\s*(#[0-9a-fA-F]{6})", (css or "") + " " + html)[:12]:
+            for m in re.findall(r"color:\s*(#[0-9a-fA-F]{6})",
+                                (css or "") + " " + html)[:12]:
                 lt = _lum(m)
                 if lt is None:
                     continue
@@ -574,8 +601,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
                  {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}],
                 llm_config=llm_config, timeout=60, temperature=0.3, max_tokens=4096)
             html_new = str(res.get("html") or "").strip()
-            if html_new and not re.search(r"https?://", html_new) \
-                    and "<script" not in html_new.lower():
+            if html_new and not re.search(r"https?://", html_new)                     and "<script" not in html_new.lower():
                 sc["html"] = html_new
                 sc["css"] = str(res.get("css") or sc.get("css") or "")
                 return True
