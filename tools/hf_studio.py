@@ -3229,7 +3229,7 @@ class StudioServer:
         key = str(cfg.get("api_key") or os.environ.get(
             "XMEDIA_LLM_API_KEY", "")).strip()
         model = str(cfg.get("model") or os.environ.get(
-            "XMEDIA_LLM_MODEL", "gpt-4o-mini")).strip() or "gpt-4o-mini"
+            "XMEDIA_LLM_MODEL", "deepseek-v4-flash")).strip() or "deepseek-v4-flash"
         return {"endpoint": ep, "api_key": key, "model": model,
                 "configured": bool(ep)}
 
