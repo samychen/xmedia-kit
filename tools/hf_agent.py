@@ -516,6 +516,19 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             issues.append("包含外部 http(s) 链接（引擎禁止，无法离线渲染）")
         if re.search(r"<script", html, re.I):
             issues.append("包含 <script> 标签（引擎禁止）")
+        n_abs = len(re.findall(r"position:\s*absolute", css + " " + html))
+        off_canvas = len(re.findall(
+            r"(?:left|right|top|bottom):\s*-(?:[2-9]\d{2}|\d{4,})px",
+            css + " " + html))
+        if off_canvas >= 2:
+            issues.append(
+                f"{off_canvas} 处 ≤-200px 的负定位（装饰元素大幅出画，"
+                "预览裁剪与导出不一致时会造成内容被覆盖/黑块），"
+                "装饰请改用 overflow:hidden 容器内的渐变/径向光斑实现")
+        if n_abs >= 4 and off_canvas >= 2:
+            issues.append("absolute 元素过多（" + str(n_abs) +
+                          " 个）叠加出画负定位，排版层叠不可控；"
+                          "主内容请用文档流 + flex/grid 布局")
         sizes = [int(s) for s in re.findall(r"font-size:\s*(\d+)px", html + " " + (css or ""))]
         if sizes:
             small = [s for s in sizes if s < 18]

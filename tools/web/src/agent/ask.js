@@ -12,12 +12,20 @@ let ctxPinned = true;
 let backendPickedByUser = false;
 let historyLoaded = false;
 
+// 贴底跟随: 仅当用户原本就滚动到接近底部时才自动下滚，
+// 向上翻阅历史时不再被强制拉回
+function stickToBottom(box) {
+  if (!box) return;
+  var gap = box.scrollHeight - box.scrollTop - box.clientHeight;
+  if (gap < 120) box.scrollTop = box.scrollHeight;
+}
+
 export function askAdd(text, who, cls) {
   var box = $("ask-msgs"), el = document.createElement("div");
   el.className = "ask-msg " + who + (cls ? " " + cls : "");
   el.textContent = text;
   box.appendChild(el);
-  box.scrollTop = box.scrollHeight;
+  stickToBottom(box);
   return el;
 }
 
@@ -222,7 +230,7 @@ function renderBotBubble(el, opts) {
   if (opts.canUndo) appendUndo(el);
   appendSuggestions(el, opts.suggestions);
   var box = $("ask-msgs");
-  if (box) box.scrollTop = box.scrollHeight;
+  stickToBottom(box);
 }
 
 function setStopVisible(visible) {
