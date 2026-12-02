@@ -258,11 +258,22 @@ def _llm_complete(message, spec, context=None, history=None, templates=None,
         "available_templates": templates or [],
         "available_presets": presets_info,
         "available_media": _list_media_files(spec_dir),
-        "recent_history": (history or [])[-5:],
     }
+    # 原生多轮对话: 历史以 user/assistant 消息对注入（每条截断防膨胀），
+    # 当前指令连同完整状态作为最后一条 user 消息。
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for h in (history or [])[-5:]:
+        h = h if isinstance(h, dict) else {}
+        u = str(h.get("user") or "").strip()
+        a = str(h.get("assistant") or "").strip()
+        if u:
+            messages.append({"role": "user", "content": u[:600]})
+        if a:
+            messages.append({"role": "assistant", "content": a[:600]})
+    messages.append({"role": "user",
+                     "content": json.dumps(user_obj, ensure_ascii=False)})
     data = _call_llm_json(
-        [{"role": "system", "content": SYSTEM_PROMPT},
-         {"role": "user", "content": json.dumps(user_obj, ensure_ascii=False)}],
+        messages,
         llm_config=llm_config, timeout=timeout, temperature=0.35, max_tokens=8192)
     if not isinstance(data, dict) or ("spec" not in data and "reply" not in data):
         raise LlmUnavailable("LLM 响应缺少 reply/spec 字段")
@@ -270,6 +281,8 @@ def _llm_complete(message, spec, context=None, history=None, templates=None,
 
 
 _PLAN_PROMPT = """你是顶级视频导演与视觉设计师。根据用户需求规划一套高质量短视频分镜与品牌视觉方案。
+若提供了 recent_directions / current_design_hints，说明这是延续性创作（如"再来一个"）：
+保持与近期作品一致的配色基调、转场习惯与叙事语气，除非用户明确要求换风格。
 只输出合法 JSON 对象（不要 markdown 代码块）：
 {
   "reply": "一句话中文概括本片创意与视觉方案",
@@ -333,7 +346,8 @@ def _is_full_creation_intent(msg, spec):
         msg, re.I))
 
 
-def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None):
+def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None,
+                       history=None):
     """多步导演流水线：1) 策划大纲与品牌 SVG → 2) 并发精雕每镜 HTML+CSS → 3) 组装与校验。"""
     import concurrent.futures
 
@@ -353,10 +367,22 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
         pass
 
     _emit(1, "策划分镜大纲与品牌视觉规范", "running")
+    # 风格延续: 近期指令方向 + 当前 spec 已有的设计特征，供连续创作保持一致
+    recent_directions = [str((h or {}).get("user") or "").strip()[:120]
+                         for h in (history or [])[-3:]]
+    recent_directions = [r for r in recent_directions if r]
+    scenes_now = base.get("scenes") or []
+    design_hints = {
+        "bgs": sorted({str(sc.get("bg")) for sc in scenes_now if sc.get("bg")})[:5],
+        "transitions": sorted({str(sc.get("transition")) for sc in scenes_now
+                               if sc.get("transition")})[:5],
+    }
     plan_user = {
         "instruction": message,
         "current_format": (base.get("composition") or {}).get("format", "16:9"),
         "available_presets": presets_info,
+        "recent_directions": recent_directions,
+        "current_design_hints": design_hints,
     }
     plan = _call_llm_json(
         [{"role": "system", "content": _PLAN_PROMPT},
@@ -1384,7 +1410,7 @@ def handle(message, spec, spec_dir="", context=None, history=None,
             if _is_full_creation_intent(raw_msg, base):
                 candidate, ms_reply = generate_multistep(
                     raw_msg, base, spec_dir=spec_dir, llm_config=llm_config,
-                    on_step=on_step)
+                    on_step=on_step, history=history)
                 return out(ms_reply, candidate, mode="llm-multistep",
                            suggestions=["生成自然人声旁白", "换成竖屏 9:16", "导出 MP4"])
             data = _llm_complete(
@@ -1403,7 +1429,23 @@ def handle(message, spec, spec_dir="", context=None, history=None,
                                 if isinstance(sc.get(key), (list, tuple)):
                                     sc[key] = "\n".join(
                                         str(x) for x in sc[key])
-                validate_spec(candidate, spec_dir)
+                try:
+                    validate_spec(candidate, spec_dir)
+                except AgentRejected as ve:
+                    # 一次自修复重试：把校验错误反馈给模型修正输出
+                    fix = _call_llm_json(
+                        [{"role": "system", "content": SYSTEM_PROMPT},
+                         {"role": "user", "content": json.dumps({
+                             "instruction": message,
+                             "task": "你上一次输出的 spec 未通过校验。请修正错误，"
+                                     "重新输出完整的修正后 spec（遵守同样的输出 JSON 约定）。",
+                             "validation_error": str(ve)[:500],
+                             "previous_output": candidate,
+                             "current_spec": base}, ensure_ascii=False)}],
+                         llm_config=llm_config, timeout=120,
+                         temperature=0.3, max_tokens=8192)
+                    candidate = fix.get("spec") or candidate
+                    validate_spec(candidate, spec_dir)
                 return out(str(data.get("reply") or "已按指令更新 spec"),
                            candidate, mode="llm", suggestions=sugs, choices=chs)
             return out(str(data.get("reply") or "已收到"),
