@@ -259,7 +259,10 @@ def check_cli_and_ui():
               + glob.glob(os.path.join(TOOLS, "web", "src", "**", "*.html"),
                           recursive=True)):
         ui += open(f, encoding="utf-8").read() + "\n"
-    for marker in ('id="tab-chat"', 'id="chat-panel"', 'id="ask-msgs"',
+    for marker in ('id="lrail-chat"', 'id="chat-panel"', 'id="ask-msgs"',
+                   'ask-stream-scroll', 'ask-thinking', 'thinking:',
+                   # 取消后状态轮询不能把 error 字段当请求失败（气泡卡住）
+                   'status HTTP',
                    'id="ask-quick"', 'id="ask-input"', '/api/agent',
                    'function askSend', 'KeyK',
                    # 导入素材按钮入口：不能只留 Ask AI 里的自然语言指令
@@ -282,6 +285,11 @@ def check_cli_and_ui():
                    # 预览驱动与缩略图都按源内起点对位（切割后段从该处取帧）
                    'data-media-start', 'start=s0, dur=d0'):
         assert marker in studio, f"Studio 服务缺少 {marker}"
+    # 点停止立即中止：取消信号必须贯穿流式请求与多步生成
+    agent_src = open(os.path.join(TOOLS, "hf_agent.py"), encoding="utf-8").read()
+    assert "class AgentCancelled" in agent_src and "should_cancel" in agent_src, \
+        "hf_agent 缺少取消信号支持"
+    assert "AgentCancelled" in studio, "Studio 未处理取消异常"
     check_split_math(ui)
     print("  CLI 注册 / Ask AI + 导入面板静态契约 OK")
 
@@ -394,6 +402,9 @@ def check_http(tmp, spec_path, contract):
         r = post("/api/agent", {"message": "加一个片尾卡"})
         assert r["composed"]["ok"] is True
         assert len(r["spec"]["scenes"]) == before + 1
+        # 规则引擎也返回执行轨迹步骤，供前端复用 agent 式流式气泡
+        assert any(s.get("status") == "done" for s in (r.get("steps") or [])), \
+            r.get("steps")
         assert get("/api/state")["errors"] == 0
         r = post("/api/agent", {"message": "改成竖屏"})
         assert r["spec"]["composition"]["format"] == "9:16"

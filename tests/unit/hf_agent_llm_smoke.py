@@ -162,6 +162,50 @@ def main():
     finally:
         hf_agent.urllib.request.urlopen = real_urlopen
 
+    # ---------- 7. 点停止立即中止（should_cancel 贯穿流式/多步） ----------
+    try:
+        called = []
+        hf_agent.urllib.request.urlopen = \
+            lambda req, timeout=None: called.append(req) or _FakeStream(sse_lines)
+        try:
+            real_llm([{"role": "user", "content": "x"}], llm_config=llm_cfg,
+                     on_delta=lambda p: None,
+                     should_cancel=lambda: True)
+            raise AssertionError("取消后仍发起了请求")
+        except hf_agent.AgentCancelled:
+            pass
+        assert not called, "should_cancel=True 时不应发起网络请求"
+        # 流式进行中取消：收到第一条 delta 后立刻中止
+        state = {"n": 0}
+        deltas2 = []
+
+        def _cancel_after_first(piece):
+            state["n"] += 1
+            deltas2.append(piece)
+
+        try:
+            real_llm([{"role": "user", "content": "x"}], llm_config=llm_cfg,
+                     on_delta=_cancel_after_first,
+                     should_cancel=lambda: state["n"] >= 1)
+            raise AssertionError("流式中止未生效")
+        except hf_agent.AgentCancelled:
+            pass
+        assert len(deltas2) == 1, f"应只收到 1 条增量，实际 {len(deltas2)}"
+        print("  ok[7] 点停止：请求前/流式增量中均立即中止")
+    finally:
+        hf_agent.urllib.request.urlopen = real_urlopen
+
+    # ---------- 8. 取消穿透 multistep / handle，不会被兜底吞掉 ----------
+    calls.clear()
+    try:
+        hf_agent.handle("照这个感觉重做一条品牌介绍", base_spec,
+                        llm_config=llm_cfg, should_cancel=lambda: True)
+        raise AssertionError("multistep 取消未生效")
+    except hf_agent.AgentCancelled:
+        pass
+    assert not calls, "取消后不应继续调用 LLM"
+    print("  ok[8] 取消穿透 multistep / handle")
+
     print("hf_agent llm smoke: ALL PASS")
 
 

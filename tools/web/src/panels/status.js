@@ -103,6 +103,10 @@ function logRecompose(r) {
   log((r.ok ? "重组成功 " : "重组完成（含校验错误）") +
       r.duration.toFixed(1) + "s / " + r.scenes.length +
       " 场景 / sha " + r.sha, r.ok ? "ok" : "err");
+  if (r.gc && r.gc.moved && r.gc.moved.length) {
+    log("已清理 " + r.gc.moved.length +
+        " 个不再使用的生成资源（移至 .trash，撤销可恢复）", "ok");
+  }
   if (!r.ok) log("hf_validate 未通过零错误校验——预览可用，导出会被拒绝",
                  "err");
 }

@@ -7,6 +7,8 @@ import { sceneTypeName } from "../shared/state.js";
 import { openDigitalHumanCard } from "./digital-human.js";
 
 let activeJobId = null;
+let activeJobStart = 0;
+let cancelling = false;
 let drawBounds = null;
 let ctxPinned = true;
 let backendPickedByUser = false;
@@ -139,18 +141,122 @@ function mdLite(text) {
   return s.replace(/\n/g, "<br>");
 }
 
-function appendSteps(container, steps) {
+function fmtElapsed(ms) {
+  var s = Math.max(0, Math.round((ms || 0) / 1000));
+  if (s < 60) return s + "s";
+  return Math.floor(s / 60) + "m " + (s % 60) + "s";
+}
+
+/* 执行轨迹（对齐 Qoder/HF 的 agent 流式）：运行头 + 可滚动的时间线步骤 +
+   流式输出原文。生成结束后默认折叠，点运行头可展开回看整个过程。 */
+var traceCollapsed = new WeakMap();   // el → 用户显式折叠状态
+var traceScroll = new WeakMap();      // el → {top, atBottom}
+
+function traceIsCollapsed(el, dflt) {
+  return traceCollapsed.has(el) ? traceCollapsed.get(el) : dflt;
+}
+
+function captureTraceScroll(el) {
+  var sc = el.querySelector(".ask-stream-scroll");
+  if (!sc) return;
+  traceScroll.set(el, {
+    top: sc.scrollTop,
+    atBottom: sc.scrollHeight - sc.scrollTop - sc.clientHeight < 24
+  });
+}
+
+function renderStreamHead(el, opts, collapsed, scroll) {
+  var head = document.createElement("div");
+  head.className = "ask-stream-head" + (opts.streaming ? " live" : "");
+  var dot = document.createElement("span");
+  dot.className = "ask-stream-dot";
+  head.appendChild(dot);
+  var ttl = document.createElement("span");
+  ttl.className = "ask-stream-title";
+  ttl.textContent = opts.streaming
+    ? (opts.cancelling ? "正在中止…" : "正在执行中") +
+      (opts.elapsed != null ? " · " + fmtElapsed(opts.elapsed) : "")
+    : "已完成" + (opts.elapsed != null ? " · " + fmtElapsed(opts.elapsed) : "") +
+      (collapsed ? "（点击展开过程）" : "");
+  head.appendChild(ttl);
+  var chev = document.createElement("span");
+  chev.className = "ask-stream-chev";
+  chev.textContent = collapsed ? "▸" : "▾";
+  head.appendChild(chev);
+  head.onclick = function () {
+    var next = !traceIsCollapsed(el, collapsed);
+    traceCollapsed.set(el, next);
+    if (scroll) scroll.style.display = next ? "none" : "";
+    chev.textContent = next ? "▸" : "▾";
+    if (!opts.streaming) {
+      ttl.textContent = "已完成" +
+        (opts.elapsed != null ? " · " + fmtElapsed(opts.elapsed) : "") +
+        (next ? "（点击展开过程）" : "");
+    }
+  };
+  el.appendChild(head);
+}
+
+function appendSteps(container, steps, tail) {
   if (!steps || !steps.length) return;
   var wrap = document.createElement("div");
   wrap.className = "ask-steps";
-  steps.slice(-6).forEach(function (st) {
+  steps.forEach(function (st, i) {
     var row = document.createElement("div");
-    row.className = "ask-step " + (st.status || "done");
-    var icon = st.status === "running" ? "⏳" : "✓";
-    row.textContent = icon + " " + (st.label || "");
+    row.className = "ask-step " + (st.status || "done") +
+        " k-" + (st.kind || "edit");
+    var ic = document.createElement("span");
+    ic.className = "ask-step-ic";
+    var lb = document.createElement("span");
+    lb.className = "ask-step-lb";
+    lb.textContent = st.label || "";
+    var tailEl = document.createElement("span");
+    tailEl.className = "ask-step-tail";
+    tailEl.textContent = st.status === "running" ? "进行中" : "";
+    row.appendChild(ic);
+    row.appendChild(lb);
+    row.appendChild(tailEl);
     wrap.appendChild(row);
+    if (st.status === "running" && tail && i === steps.length - 1) {
+      var det = document.createElement("div");
+      det.className = "ask-step-detail";
+      det.textContent = String(tail).replace(/\s+/g, " ").trim();
+      wrap.appendChild(det);
+    }
   });
   container.appendChild(wrap);
+}
+
+/* 运行头 + 可滚动的过程区（步骤 + 流式输出原文）。 */
+function renderTrace(el, opts, dfltCollapsed) {
+  var collapsed = traceIsCollapsed(el, dfltCollapsed);
+  var scroll = document.createElement("div");
+  scroll.className = "ask-stream-scroll";
+  if (collapsed) scroll.style.display = "none";
+  renderStreamHead(el, opts, collapsed, scroll);
+  if (opts.steps && opts.steps.length) appendSteps(scroll, opts.steps, opts.tail);
+  if (opts.thinking) {
+    var lbl = document.createElement("div");
+    lbl.className = "ask-think-label";
+    lbl.textContent = opts.streaming ? "流式输出" : "思考过程";
+    scroll.appendChild(lbl);
+    var pre = document.createElement("pre");
+    pre.className = "ask-thinking";
+    pre.textContent = opts.thinking;
+    scroll.appendChild(pre);
+  }
+  el.appendChild(scroll);
+  // 流式中默认贴底跟随；用户上翻后保持阅读位置
+  var prev = traceScroll.get(el);
+  if (opts.streaming && (!prev || prev.atBottom)) {
+    scroll.scrollTop = scroll.scrollHeight;
+  } else if (prev && !prev.atBottom) {
+    scroll.scrollTop = prev.top;
+  }
+  traceScroll.set(el, {
+    top: scroll.scrollTop,
+    atBottom: scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 24
+  });
 }
 
 function appendDiff(container, diff) {
@@ -218,10 +324,26 @@ function appendSuggestions(container, sugs) {
 }
 
 function renderBotBubble(el, opts) {
+  captureTraceScroll(el);
   el.replaceChildren();
   el.className = "ask-msg bot " + (opts.err ? "err" : "ok");
   if (opts.streaming) el.classList.add("streaming");
-  if (opts.steps && opts.steps.length) appendSteps(el, opts.steps);
+  if (opts.streaming) {
+    // 对齐 Qoder/HF 的 agent 流式：运行头 + 可滚动过程区（步骤 + 流式输出），
+    // 不渲染逐帧变化的回复气泡。
+    renderTrace(el, opts, false);
+    if (!opts.steps || !opts.steps.length) {
+      var ph = document.createElement("div");
+      ph.className = "ask-streaming-ph";
+      ph.textContent = "正在分析项目…";
+      el.appendChild(ph);
+    }
+    stickToBottom($("ask-msgs"));
+    return;
+  }
+  if ((opts.steps && opts.steps.length) || opts.thinking) {
+    renderTrace(el, opts, true);   // 完成后默认折叠，可点击展开回看
+  }
   var body = document.createElement("div");
   body.innerHTML = mdLite(opts.reply || "");
   el.appendChild(body);
@@ -238,6 +360,90 @@ function setStopVisible(visible) {
   if (sb) sb.style.display = visible ? "" : "none";
 }
 
+/* 轮询 agent 任务：刷新页面后可用同一个 jobId 接回。 */
+function pollAgentJob(pending, jobId, startedAt) {
+  var poll = function () {
+    // 状态轮询不能走 api()：任务结束（含 cancelled）时响应体带 error
+    // 字段，api() 会把它当请求失败抛出，导致气泡卡在「正在执行中」。
+    return fetch("/api/agent/chat/status?id=" + jobId).then(function (resp) {
+      if (!resp.ok) throw new Error("status HTTP " + resp.status);
+      return resp.json();
+    }).then(function (s) {
+      renderBotBubble(pending, {
+        tail: s.tail,
+        steps: s.steps,
+        thinking: s.thinking,
+        elapsed: Date.now() - startedAt,
+        cancelling: cancelling,
+        streaming: s.running
+      });
+      if (s.running) {
+        return new Promise(function (res) {
+          setTimeout(res, 650);
+        }).then(poll);
+      }
+      return s;
+    });
+  };
+  return poll().then(function (s) {
+    var elapsed = Date.now() - startedAt;
+    var cancelled = s.error === "cancelled" || !!s.cancelled;
+    activeJobId = null;
+    cancelling = false;
+    setStopVisible(false);
+    renderBotBubble(pending, {
+      reply: s.reply || (cancelled ? "已取消本轮智能体执行。" :
+                                      "（智能体无输出）"),
+      steps: s.steps,
+      thinking: s.thinking,
+      elapsed: elapsed,
+      diff: s.diff,
+      err: !!s.error && !cancelled,
+      canUndo: !s.error && !!s.spec_updated
+    });
+    if (cancelled) {
+      log("已中止本轮生成", "warn");
+    } else if (s.error) {
+      log("智能体 [" + s.agent + "] 错误：" + s.error, "err");
+    } else {
+      log("智能体 [" + s.agent + "] 完成", "ok");
+    }
+    return s;
+  }).catch(function (e) {
+    activeJobId = null;
+    cancelling = false;
+    setStopVisible(false);
+    renderBotBubble(pending, {
+      reply: "任务中断：" + e.message,
+      err: true
+    });
+    log("智能体任务中断：" + e.message, "err");
+    throw e;
+  });
+}
+
+/* 页面刷新后接回仍在运行的生成任务（后端任务不会因刷新中断）。 */
+function resumeActiveAgentJob() {
+  return api("/api/agent/chat/active").then(function (r) {
+    if (r.job === null || r.job === undefined || activeJobId !== null) return null;
+    activeJobId = r.job;
+    activeJobStart = r.started_at ? Number(r.started_at) * 1000 : Date.now();
+    cancelling = false;
+    setStopVisible(true);
+    var sb = $("ask-stop");
+    if (sb) sb.disabled = false;
+    var pending = askAdd("", "bot");
+    renderBotBubble(pending, {
+      streaming: true,
+      elapsed: Date.now() - activeJobStart,
+      steps: [{kind: "think", label: "页面已恢复，正在接回生成任务",
+               status: "running"}]
+    });
+    log("已接回正在执行的生成任务", "ok");
+    return pollAgentJob(pending, r.job, activeJobStart);
+  }).catch(function () { return null; });
+}
+
 function askRunAgentJob(msg, ctx) {
   var pending = askAdd("智能体启动中…", "bot");
   return api("/api/agent/chat", { message: msg, context: ctx })
@@ -251,46 +457,13 @@ function askRunAgentJob(msg, ctx) {
         return r;
       }
       activeJobId = r.job;
+      activeJobStart = Date.now();
+      cancelling = false;
       setStopVisible(true);
+      var sb0 = $("ask-stop");
+      if (sb0) sb0.disabled = false;
       pending.classList.add("streaming");
-      var poll = function () {
-        return api("/api/agent/chat/status?id=" + r.job).then(function (s) {
-          var tail = s.tail ? ("…" + String(s.tail).split("\n").slice(-3)
-              .join("\n")) : "正在分析项目…";
-          renderBotBubble(pending, {
-            reply: tail,
-            steps: s.steps,
-            streaming: s.running
-          });
-          if (s.running) {
-            return new Promise(function (res) {
-              setTimeout(res, 650);
-            }).then(poll);
-          }
-          return s;
-        });
-      };
-      return poll().then(function (s) {
-        activeJobId = null;
-        setStopVisible(false);
-        renderBotBubble(pending, {
-          reply: s.reply || "（智能体无输出）",
-          steps: s.steps,
-          diff: s.diff,
-          err: !!s.error,
-          canUndo: !s.error && !!s.spec_updated
-        });
-        if (s.error) {
-          log("智能体 [" + s.agent + "] 错误：" + s.error, "err");
-        } else {
-          log("智能体 [" + s.agent + "] 完成", "ok");
-        }
-        return s;
-      }).catch(function (e) {
-        activeJobId = null;
-        setStopVisible(false);
-        throw e;
-      });
+      return pollAgentJob(pending, r.job, activeJobStart);
     });
 }
 
@@ -301,8 +474,21 @@ export function askRun(msg, opts) {
   if (askBackend === "agent") {
     return askRunAgentJob(msg, ctx);
   }
-  var pending = askAdd("处理中…", "bot");
+  var pending = askAdd("", "bot");
+  var ruleStart = Date.now();
+  // 规则引擎也用同一套执行轨迹气泡：请求期间显示运行头 + 计时 +
+  // 「正在分析指令」步骤，返回后填入实际步骤（解析/应用 spec/动作）。
+  renderBotBubble(pending, {
+    streaming: true,
+    elapsed: 0,
+    steps: [{kind: "think", label: "规则引擎正在分析指令", status: "running"}]
+  });
+  var ruleTick = setInterval(function () {
+    var t = pending.querySelector(".ask-stream-title");
+    if (t) t.textContent = "正在执行中 · " + fmtElapsed(Date.now() - ruleStart);
+  }, 1000);
   return api("/api/agent", { message: msg, context: ctx }).then(function (r) {
+    clearInterval(ruleTick);
     if (String(r.reply || "").indexOf("我不确定这条指令") === 0 &&
         (state.agent || {}).cli) {
       pending.remove();
@@ -311,6 +497,10 @@ export function askRun(msg, opts) {
     }
     renderBotBubble(pending, {
       reply: r.reply || "已完成",
+      steps: r.steps && r.steps.length ? r.steps : [
+        {kind: "think", label: "规则引擎处理指令", status: "done"}
+      ],
+      elapsed: Date.now() - ruleStart,
       diff: r.diff,
       err: !!r.error,
       canUndo: !r.error && !!(r.spec || r.spec_updated),
@@ -341,6 +531,7 @@ export function askRun(msg, opts) {
     }
     return r;
   }).catch(function (e) {
+    clearInterval(ruleTick);
     renderBotBubble(pending, { reply: "请求失败：" + e.message, err: true });
     log("AI 助手失败：" + e.message, "err");
     throw e;
@@ -408,6 +599,7 @@ function loadChatHistoryOnce() {
           reply: item.assistant,
           diff: item.diff,
           steps: item.steps,
+          thinking: item.thinking,
           suggestions: item.suggestions,
           choices: item.choices
         });
@@ -415,6 +607,8 @@ function loadChatHistoryOnce() {
     });
   }).catch(function () {
     showWelcomeBubble();
+  }).then(function () {
+    return resumeActiveAgentJob();
   });
 }
 
@@ -423,9 +617,18 @@ function bindHeadControls() {
   if (stopBtn) stopBtn.onclick = function () {
     if (activeJobId === null) return;
     stopBtn.disabled = true;
-    api("/api/agent/chat/cancel", { id: activeJobId }).catch(function (e) {
+    cancelling = true;
+    // 立即给出反馈：下一次轮询（≤650ms）前就把运行头切到「正在中止…」
+    var ttl = document.querySelector("#ask-msgs .ask-msg.streaming .ask-stream-title");
+    if (ttl) ttl.textContent = "正在中止…";
+    log("正在中止本轮生成…", "warn");
+    api("/api/agent/chat/cancel", { id: activeJobId }).then(function () {
+      // 后端会在下一行流式增量处中止；按钮保持禁用直到任务结束
+    }).catch(function (e) {
+      cancelling = false;
+      stopBtn.disabled = false;
       log("中止失败：" + e.message, "err");
-    }).then(function () { stopBtn.disabled = false; });
+    });
   };
   var clrBtn = $("ask-clear-btn");
   if (clrBtn) clrBtn.onclick = function () {

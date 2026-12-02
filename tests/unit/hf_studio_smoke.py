@@ -453,6 +453,174 @@ def main():
         assert any(studio_mod.ROOT_ASSET_PREFIX in s for s in audio_srcs), \
             "内置 SFX 的绝对路径未映射为可服务 URL"
 
+        # 删场景 → 清理不再被 spec 引用的生成资源（voice/ 缓存；清空时间轴
+        # 时含旧导出与素材库），移到 .trash 可恢复；撤销要能把文件搬回来。
+        live_spec = tts_result["spec"]
+        narr0 = live_spec["scenes"][0]["narration"]
+        narr1 = live_spec["scenes"][1]["narration"]
+        assert os.path.isfile(os.path.join(tmp, narr1)), narr1
+        os.makedirs(os.path.join(tmp, "assets"), exist_ok=True)
+        os.makedirs(os.path.join(tmp, "imported"), exist_ok=True)
+        for rel in ("assets/pic.png", "imported/src.mp4"):
+            with open(os.path.join(tmp, rel), "wb") as f:
+                f.write(b"stale")
+        live_spec["scenes"][0]["image"] = {"src": "assets/pic.png",
+                                           "mode": "corner"}
+        live_spec["scenes"][1]["video"] = "imported/src.mp4"
+        fake_export = "spec 2026-01-01 00.00.mp4"
+        fake_script = "spec.script.txt"
+        for fn in (fake_export, fake_script):
+            with open(os.path.join(tmp, fn), "wb") as f:
+                f.write(b"stale")
+        req = urllib.request.Request(
+            base + "/api/recompose",
+            data=json.dumps({"spec": live_spec}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=60) as r:
+            json.load(r)
+        one_scene = json.loads(json.dumps(live_spec))
+        one_scene["scenes"] = one_scene["scenes"][:1]
+        req = urllib.request.Request(
+            base + "/api/recompose",
+            data=json.dumps({"spec": one_scene}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=60) as r:
+            gc1 = json.load(r)
+        moved1 = (gc1.get("gc") or {}).get("moved") or []
+        assert narr1 in moved1, (narr1, gc1.get("gc"))
+        assert os.path.isfile(os.path.join(tmp, narr0)), \
+            "仍被场景引用的旁白被误清理"
+        assert os.path.isfile(os.path.join(tmp, fake_export)), \
+            "还有场景时不应清理旧导出"
+        assert os.path.isfile(os.path.join(tmp, "assets/pic.png")), \
+            "还有场景时不应清理素材库"
+        empty_spec = json.loads(json.dumps(live_spec))
+        empty_spec["scenes"] = []
+        req = urllib.request.Request(
+            base + "/api/recompose",
+            data=json.dumps({"spec": empty_spec}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=60) as r:
+            gc2 = json.load(r)
+        assert gc2["ok"] and gc2["errors"] == 0, \
+            f"空时间轴不应校验失败：{gc2.get('findings')}"
+        moved2 = (gc2.get("gc") or {}).get("moved") or []
+        assert fake_export in moved2 and fake_script in moved2, gc2.get("gc")
+        assert "assets/pic.png" in moved2 and "imported/src.mp4" in moved2, \
+            gc2.get("gc")
+        assert not os.path.isfile(os.path.join(tmp, fake_export)), \
+            "旧导出未清理"
+        assert not os.path.isfile(os.path.join(tmp, "assets/pic.png")), \
+            "素材库未清理"
+        req = urllib.request.Request(
+            base + "/api/project/undo",
+            data=json.dumps({"run": -1}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=60) as r:
+            json.load(r)
+        assert os.path.isfile(os.path.join(tmp, narr0)) and \
+            os.path.isfile(os.path.join(tmp, fake_export)) and \
+            os.path.isfile(os.path.join(tmp, "assets/pic.png")), \
+            "撤销后本轮清理的生成资源未恢复"
+        assert not os.path.isfile(os.path.join(tmp, narr1)), \
+            "撤销一轮不应恢复更早批次（仍属于已删场景）"
+        # 再撤销一轮：恢复第一次删除的旁白与两场景 spec
+        req = urllib.request.Request(
+            base + "/api/project/undo",
+            data=json.dumps({"run": -1}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=60) as r:
+            json.load(r)
+        assert os.path.isfile(os.path.join(tmp, narr1)), "第二轮撤销未恢复旁白"
+        with urllib.request.urlopen(base + "/api/state", timeout=30) as r:
+            assert len(json.load(r)["spec"]["scenes"]) == 2, "撤销未恢复两场景"
+
+        # 编辑器内「新建视频」= 空白工程（不走向导页）+ 可删除
+        projects_root = os.path.join(tmp, "projects")
+        os.environ["XMEDIA_STUDIO_PROJECTS"] = projects_root
+        saved_bind = (server.contract_path, server.spec_path,
+                      server.spec_dir, server.current_spec,
+                      server.current_html)
+        try:
+            req = urllib.request.Request(
+                base + "/api/project/create",
+                data=json.dumps({"blank": True}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as r:
+                created = json.load(r)
+            assert created["scenes"] == 1 and created["errors"] == 0, created
+            assert os.path.isfile(os.path.join(
+                projects_root, created["name"], "spec.json"))
+            req = urllib.request.Request(
+                base + "/api/project/delete",
+                data=json.dumps({"name": created["name"]}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as r:
+                assert json.load(r)["ok"]
+            assert not os.path.isdir(os.path.join(
+                projects_root, created["name"])), "项目目录未删除"
+        finally:
+            os.environ.pop("XMEDIA_STUDIO_PROJECTS", None)
+            (server.contract_path, server.spec_path, server.spec_dir,
+             server.current_spec, server.current_html) = saved_bind
+
+        # agent 流式思考过程留档：完成后 status 与 chat.jsonl 都能回看
+        class _SseLLM(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                self.rfile.read(n)
+                body = json.dumps({"reply": "好", "spec": live_spec},
+                                  ensure_ascii=False)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for i in range(0, len(body), 200):
+                    ev = {"choices": [{"delta": {"content": body[i:i + 200]}}]}
+                    self.wfile.write(
+                        ("data: " + json.dumps(ev) + "\n\n").encode())
+                    self.wfile.flush()
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+
+        llm_srv = HTTPServer(("127.0.0.1", 0), _SseLLM)
+        threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+        server._llm_config = {
+            "endpoint": "http://127.0.0.1:%d/v1/chat" %
+                        llm_srv.server_address[1],
+            "api_key": "x", "model": "mock"}
+        try:
+            req = urllib.request.Request(
+                base + "/api/agent/chat",
+                data=json.dumps({"message": "让整条片子更有电影质感"}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=30) as r:
+                job_id = json.load(r)["job"]
+            # 刷新恢复端点：返回当前项目的活跃任务（太快结束时为 None）
+            with urllib.request.urlopen(
+                    base + "/api/agent/chat/active", timeout=30) as r:
+                active_job = json.load(r)
+            assert "job" in active_job, active_job
+            for _ in range(100):
+                with urllib.request.urlopen(
+                        base + f"/api/agent/chat/status?id={job_id}",
+                        timeout=30) as r:
+                    st_agent = json.load(r)
+                if not st_agent["running"]:
+                    break
+                time.sleep(0.1)
+            assert st_agent["done"] and st_agent.get("thinking"), st_agent
+            assert "reply" in st_agent["thinking"], \
+                st_agent["thinking"][:200]
+            with open(os.path.join(tmp, "chat.jsonl"), encoding="utf-8") as f:
+                last_rec = json.loads([l for l in f if l.strip()][-1])
+            assert last_rec.get("thinking"), "chat.jsonl 未留档 thinking"
+        finally:
+            server._llm_config = {}
+            llm_srv.shutdown()
+
         # 烘焙闭环（参数由 spec 自动推导）：rc 0 + 产物存在。
         # 没有 html_bake 时这一段跳过——干净 clone / CEF 关掉的构建里
         # 它本来就不存在，那不是本测试要证明的东西（注入与预览链路已
@@ -501,7 +669,7 @@ def main():
                       "_run_agent", "_run_asr", "_run_import",
                       "transcribe_with_fallback", "hf_agent.validate_spec"):
             assert token in srv_src, f"Studio 服务缺少 {token}"
-        for token in ('id="tab-chat"', 'id="chat-panel"', 'id="ask-quick"',
+        for token in ('id="lrail-chat"', 'id="chat-panel"', 'id="ask-quick"',
                       "/api/agent", "function askSend", "KeyK"):
             assert token in ui_src or token in web_src, \
                 f"Studio UI 缺少 {token}"

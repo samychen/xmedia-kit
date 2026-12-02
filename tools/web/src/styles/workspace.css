@@ -160,21 +160,15 @@ body.docking .center { animation: dock-in .6s .1s cubic-bezier(.2, .8, .3, 1) ba
 #projects-view { display: flex; flex-direction: column; flex: 1;
   min-height: 0; overflow-y: auto; padding: 10px; gap: 12px; }
 .pj-new { display: flex; flex-direction: column; gap: 3px;
+  width: 100%; text-align: left; cursor: pointer; font: inherit;
   background: var(--panel2); border: 1px solid var(--acc);
   border-radius: 12px; padding: 11px 13px; text-decoration: none;
   color: var(--ink); }
+.pj-new:disabled { opacity: .55; cursor: default; }
 .pj-new b { font-size: 13px; }
 .pj-new i { font-style: normal; font-size: 10.5px; color: var(--dim); }
 .pj-sec { font-size: 11px; color: var(--dim); letter-spacing: .05em;
   text-transform: uppercase; margin-top: 2px; }
-.pj-insp-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.pj-insp-card { display: flex; flex-direction: column; gap: 2px;
-  background: var(--panel2); border: 1px solid var(--line);
-  border-radius: 11px; padding: 9px 11px; cursor: pointer; text-align: left;
-  color: var(--ink); font: inherit; }
-.pj-insp-card:hover { border-color: var(--acc); }
-.pj-insp-card b { font-size: 12px; }
-.pj-insp-card i { font-style: normal; font-size: 10.5px; color: var(--dim); }
 .pj-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pj-nav-card { display: flex; flex-direction: column; gap: 4px;
   background: var(--panel2); border: 1px solid var(--line);
@@ -206,11 +200,15 @@ body.docking .center { animation: dock-in .6s .1s cubic-bezier(.2, .8, .3, 1) ba
 /* 项目卡删除钮（hover 显示） */
 .pj-nav-card { position: relative; }
 .pj-del { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px;
+  z-index: 2;   /* 必须高于缩略图 img 的 z-index:1，否则点击被图片盖住 */
   border: 0; border-radius: 8px; background: rgba(0, 0, 0, .55);
   color: var(--err); font-size: 11px; cursor: pointer; display: none;
   place-items: center; }
 .pj-nav-card:hover .pj-del { display: grid; }
 .pj-del:hover { background: var(--err); color: #fff; }
+/* 两步确认：第一次点击把按钮展开成「确认删除」，再点一次才真正删除 */
+.pj-del.armed { display: grid; width: auto; padding: 0 8px;
+  background: var(--err); color: #fff; font-size: 10px; white-space: nowrap; }
 
 /* ---- 右侧多 Tab（属性 / 图层与资产 / 合成设置）---- */
 .right-tabs { align-items: center; }

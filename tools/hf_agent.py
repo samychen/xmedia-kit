@@ -65,6 +65,10 @@ class LlmUnavailable(RuntimeError):
     """未配置 LLM 或调用失败。"""
 
 
+class AgentCancelled(RuntimeError):
+    """用户中止了本轮智能体执行（流式循环里按行检查后抛出）。"""
+
+
 def available_types(spec_dir=""):
     import hf_compose
     allowed = set(hf_compose.SUPPORTED_TYPES)
@@ -204,12 +208,18 @@ def _list_media_files(spec_dir):
 
 
 def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
-                   max_tokens=4096, on_delta=None):
+                   max_tokens=4096, on_delta=None, should_cancel=None):
     """通用 OpenAI 兼容 /chat/completions JSON 请求。
 
     on_delta(text) 提供时走 SSE 流式: 每个正文增量实时回调（决策过程
     实时上屏），结束后返回完整 JSON。流式失败自动回退一次性请求。
+    should_cancel() 为真时中止请求并抛 AgentCancelled（点停止立即生效）。
     """
+    def _check_cancel():
+        if should_cancel is not None and should_cancel():
+            raise AgentCancelled("已取消本轮智能体执行")
+
+    _check_cancel()
     cfg = llm_config if isinstance(llm_config, dict) else {}
     endpoint = str(cfg.get("endpoint") or os.environ.get(
         "XMEDIA_LLM_ENDPOINT", "")).strip()
@@ -245,6 +255,7 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 for raw in resp:
+                    _check_cancel()   # 点停止后下一行即中止，不再等整段生成
                     line = raw.decode("utf-8", "replace").strip()
                     if not line.startswith("data:"):
                         continue
@@ -263,6 +274,8 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
                             on_delta(piece)
                         except Exception:
                             pass
+        except AgentCancelled:
+            raise
         except Exception as e:
             if content_parts:
                 pass   # 已有增量: 尽力用已收内容
@@ -273,6 +286,7 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
         # 流式未产出任何增量 → 回退一次性请求
         raise LlmUnavailable("LLM 流式响应为空")
 
+    _check_cancel()
     payload = {
         "model": model,
         "temperature": temperature,
@@ -287,6 +301,7 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
             body = json.load(r)
     except Exception as e:
         raise LlmUnavailable(f"LLM 调用失败：{e}")
+    _check_cancel()
     try:
         msg = body["choices"][0]["message"]
         content = msg.get("content") or ""
@@ -302,7 +317,8 @@ def _call_llm_json(messages, llm_config=None, timeout=90, temperature=0.35,
 
 
 def _llm_complete(message, spec, context=None, history=None, templates=None,
-                  spec_dir="", llm_config=None, timeout=120, on_delta=None):
+                  spec_dir="", llm_config=None, timeout=120, on_delta=None,
+                  should_cancel=None):
     presets_info = []
     try:
         import hf_compose
@@ -334,7 +350,7 @@ def _llm_complete(message, spec, context=None, history=None, templates=None,
     data = _call_llm_json(
         messages,
         llm_config=llm_config, timeout=timeout, temperature=0.35,
-        max_tokens=16384, on_delta=on_delta)
+        max_tokens=16384, on_delta=on_delta, should_cancel=should_cancel)
     if not isinstance(data, dict) or ("spec" not in data and "reply" not in data):
         raise LlmUnavailable("LLM 响应缺少 reply/spec 字段")
     return data
@@ -407,9 +423,13 @@ def _is_full_creation_intent(msg, spec):
 
 
 def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None,
-                       history=None, on_phase=None):
+                       history=None, on_phase=None, should_cancel=None):
     """多步导演流水线：1) 策划大纲与品牌 SVG → 2) 并发精雕每镜 HTML+CSS → 3) 组装与校验。"""
     import concurrent.futures
+
+    def _check():
+        if should_cancel is not None and should_cancel():
+            raise AgentCancelled("已取消本轮智能体执行")
 
     def _emit(step_idx, label, status="running"):
         if callable(on_step):
@@ -427,6 +447,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
         pass
 
     _emit(1, "策划分镜大纲与品牌视觉规范", "running")
+    _check()
     # 风格延续: 近期指令方向 + 当前 spec 已有的设计特征，供连续创作保持一致
     recent_directions = [str((h or {}).get("user") or "").strip()[:120]
                          for h in (history or [])[-3:]]
@@ -448,7 +469,8 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
         [{"role": "system", "content": _PLAN_PROMPT},
          {"role": "user", "content": json.dumps(plan_user, ensure_ascii=False)}],
         llm_config=llm_config, timeout=60, temperature=0.35, max_tokens=16384,
-        on_delta=on_phase)
+        on_delta=on_phase, should_cancel=should_cancel)
+    _check()
     scenes_plan = plan.get("scenes") or []
     if not isinstance(scenes_plan, list) or not scenes_plan:
         raise LlmUnavailable("导演策划未返回有效分镜列表")
@@ -462,6 +484,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
     sys_scene = _SCENE_PROMPT.replace("{dims}", dims)
 
     def _craft_one(idx, sc_plan):
+        _check()
         user_payload = {
             "scene_index": idx + 1,
             "total_scenes": len(scenes_plan),
@@ -469,6 +492,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             "scene_plan": sc_plan,
         }
         def _attempt(extra=None):
+            _check()
             up = dict(user_payload)
             if extra:
                 up.update(extra)
@@ -476,7 +500,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
                 [{"role": "system", "content": sys_scene},
                  {"role": "user", "content": json.dumps(up, ensure_ascii=False)}],
                 llm_config=llm_config, timeout=75, temperature=0.4,
-                max_tokens=16384)
+                max_tokens=16384, should_cancel=should_cancel)
 
         def _mk_obj(res):
             html_str = str(res.get("html") or "").strip()
@@ -500,6 +524,8 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
 
         try:
             return _mk_obj(_attempt())
+        except AgentCancelled:
+            raise
         except Exception as first_err:
             # 诊断日志: 失败原因 + 响应结构摘要（stderr → Studio 进程输出）
             print(f"[hf_agent] 镜{idx + 1} 生成失败: {type(first_err).__name__}: "
@@ -520,6 +546,8 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
                                       "不要包含思考过程、markdown 代码块或任何额外文本。"
                                       % str(first_err)[:120]})
                 return _mk_obj(res)
+            except AgentCancelled:
+                raise
             except Exception:
                 pass
         fallback = {
@@ -540,8 +568,10 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         futs = [pool.submit(_craft_one, i, sp) for i, sp in enumerate(scenes_plan)]
         for fut in concurrent.futures.as_completed(futs):
+            _check()
             idx, sc_obj = fut.result()
             crafted[idx] = sc_obj
+    _check()
 
     _emit(2, f"已完成 {len(crafted)} 个 HTML + SVG 镜头精雕", "done")
 
@@ -603,6 +633,7 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
         return issues
 
     def _refine_one(idx, sc, issues):
+        _check()
         user_payload = {
             "scene_index": idx + 1,
             "scene_html": sc.get("html"),
@@ -616,12 +647,15 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
             res = _call_llm_json(
                 [{"role": "system", "content": sys_scene},
                  {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}],
-                llm_config=llm_config, timeout=60, temperature=0.3, max_tokens=16384)
+                llm_config=llm_config, timeout=60, temperature=0.3, max_tokens=16384,
+                should_cancel=should_cancel)
             html_new = str(res.get("html") or "").strip()
             if html_new and not re.search(r"https?://", html_new)                     and "<script" not in html_new.lower():
                 sc["html"] = html_new
                 sc["css"] = str(res.get("css") or sc.get("css") or "")
                 return True
+        except AgentCancelled:
+            raise
         except Exception:
             pass
         return False
@@ -960,7 +994,7 @@ def _build_zero_config_video(topic, fmt="16:9", preset_name="midnight-glow",
 
 
 def handle(message, spec, spec_dir="", context=None, history=None,
-           llm_config=None, on_step=None, on_phase=None):
+           llm_config=None, on_step=None, on_phase=None, should_cancel=None):
     """→ {reply, spec?, action?, args?, mode, suggestions?, choices?}。"""
     raw_msg = str(message or "").strip()
     base = copy.deepcopy(spec) if isinstance(spec, dict) else {}
@@ -1596,13 +1630,14 @@ def handle(message, spec, spec_dir="", context=None, history=None,
             if _is_full_creation_intent(raw_msg, base):
                 candidate, ms_reply = generate_multistep(
                     raw_msg, base, spec_dir=spec_dir, llm_config=llm_config,
-                    on_step=on_step, history=history, on_phase=on_phase)
+                    on_step=on_step, history=history, on_phase=on_phase,
+                    should_cancel=should_cancel)
                 return out(ms_reply, candidate, mode="llm-multistep",
                            suggestions=["生成自然人声旁白", "换成竖屏 9:16", "导出 MP4"])
             data = _llm_complete(
                 raw_msg, base, context=context, history=history,
                 templates=tpl_names, spec_dir=spec_dir, llm_config=llm_config,
-                on_delta=on_phase)
+                on_delta=on_phase, should_cancel=should_cancel)
             sugs = data.get("suggestions") if isinstance(
                 data.get("suggestions"), list) else None
             chs = data.get("choices") if isinstance(
@@ -1630,7 +1665,8 @@ def handle(message, spec, spec_dir="", context=None, history=None,
                              "previous_output": candidate,
                              "current_spec": base}, ensure_ascii=False)}],
                          llm_config=llm_config, timeout=120,
-                         temperature=0.3, max_tokens=16384)
+                         temperature=0.3, max_tokens=16384,
+                         should_cancel=should_cancel)
                     candidate = fix.get("spec") or candidate
                     validate_spec(candidate, spec_dir)
                 return out(str(data.get("reply") or "已按指令更新 spec"),

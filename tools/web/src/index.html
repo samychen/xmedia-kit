@@ -35,7 +35,7 @@
     <div class="left-panel" id="projects-panel" style="display:none">
       <div id="projects-view"></div>
       <div class="left-foot">
-        <span>⌂ 项目导航 · 灵感一键新建 · 不离开编辑器切换项目</span>
+        <span>⌂ 项目导航 · 新建空白工程 · 不离开编辑器切换项目</span>
       </div>
     </div>
     <div class="left-panel" id="chat-panel">
@@ -377,7 +377,11 @@
           </select>
           <button class="btn acc" id="sc-add-btn" title="在当前场景后添加新镜头" style="padding:3px 9px;font-size:11px">+ 添加</button>
         </div>
-        <div id="files-crumb" class="files-crumb"></div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div id="files-crumb" class="files-crumb" style="flex:1;min-width:0"></div>
+          <button class="mini" id="files-gc" type="button"
+                  title="把不再被时间轴引用的 TTS 缓存与旧导出移到 .trash（可恢复）">清理未使用</button>
+        </div>
       </div>
       <div class="insp-scroll" id="files-scroll">
         <div id="files-grid" class="files-grid"></div>

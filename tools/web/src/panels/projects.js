@@ -1,8 +1,6 @@
 /* ---------------- 项目导航面板（HF 左栏的 Projects 形态） ----------------
- * 左栏第一 tab：项目列表（真帧缩略图卡）+ 新建入口 + 灵感库。
- * 编辑器内不离开即可切换项目（location.href 跳转，docking 重播）。
- * 灵感库 = 内置示例 spec 清单（/api/inspirations），一键「从灵感新建」
- * → /api/project/create（arc/message 来自灵感定义）。 */
+ * 左栏第一 tab：项目列表（真帧缩略图卡）+ 新建空白工程入口。
+ * 编辑器内不离开即可切换项目（location.href 跳转，docking 重播）。 */
 import { api } from "../shared/api-client.js";
 import { $, escHtml, log } from "../shared/dom.js";
 
@@ -30,47 +28,21 @@ export function projectsRender() {
 function renderList(view, projects) {
   view.replaceChildren();
 
-  /* 新建入口（HF 的 "+ New video"）→ 跳 Home 完整向导 */
-  var mkNew = document.createElement("a");
+  /* 新建入口：编辑器内直接建空白工程并进入，不再跳外围项目管理页 */
+  var mkNew = document.createElement("button");
+  mkNew.type = "button";
   mkNew.className = "pj-new";
-  mkNew.href = "/?new=1";
-  mkNew.innerHTML = "<b>＋ 新建视频</b><i>做个东西——三步向导</i>";
-  view.appendChild(mkNew);
-
-  /* 灵感库（Inspirations）：示例 spec 一键新建 */
-  var insp = document.createElement("div");
-  insp.className = "pj-insp";
-  insp.innerHTML = '<div class="pj-sec">灵感库</div>';
-  var inspRow = document.createElement("div");
-  inspRow.className = "pj-insp-row";
-  inspRow.innerHTML = '<span class="sb-empty">加载灵感…</span>';
-  insp.appendChild(inspRow);
-  view.appendChild(insp);
-  api("/api/inspirations").then(function (r) {
-    inspRow.replaceChildren();
-    (r.inspirations || []).forEach(function (it) {
-      var b = document.createElement("button");
-      b.className = "pj-insp-card";
-      b.type = "button";
-      b.innerHTML = "<b>" + escHtml(it.title) + "</b><i>" +
-          escHtml(it.hint) + "</i>";
-      b.onclick = function () {
-        b.disabled = true;
-        api("/api/project/create", {
-          arc: it.arc, message: it.message,
-          name: "insp-" + it.id + "-" + Date.now() % 100000
-        }).then(function (r2) {
-          location.href = r2.url + "?fresh=1";
-        }).catch(function (e) {
-          b.disabled = false;
-          log("灵感创建失败：" + e.message, "err");
-        });
-      };
-      inspRow.appendChild(b);
+  mkNew.innerHTML = "<b>＋ 新建视频</b><i>直接新建空白工程，留在编辑器里</i>";
+  mkNew.onclick = function () {
+    mkNew.disabled = true;
+    api("/api/project/create", { blank: true }).then(function (r2) {
+      location.href = r2.url + "?fresh=1";
+    }).catch(function (e) {
+      mkNew.disabled = false;
+      log("新建失败：" + e.message, "err");
     });
-  }).catch(function () {
-    inspRow.innerHTML = '<span class="sb-empty">灵感库不可用</span>';
-  });
+  };
+  view.appendChild(mkNew);
 
   /* 项目列表（真帧缩略图卡，当前项目高亮） */
   var sec = document.createElement("div");
@@ -97,13 +69,42 @@ function renderList(view, projects) {
       '<div class="pj-nmeta">' + p.scenes + " 场景 · " +
       escHtml(p.updated) + "</div>" +
       '<button class="pj-del" type="button" title="删除项目">⌫</button>';
-    card.querySelector(".pj-del").onclick = function (ev) {
+    var delBtn = card.querySelector(".pj-del");
+    var armed = false;
+    delBtn.onclick = function (ev) {
       ev.preventDefault(); ev.stopPropagation();
-      if (!confirm("删除项目「" + p.name + "」？全部内容不可恢复。")) return;
+      if (!armed) {
+        // 两步确认，不依赖 window.confirm（部分浏览器会静默拦截弹窗）。
+        // 不设超时：按钮变「确认删除」后保持，直到再点一次或列表重绘。
+        armed = true;
+        delBtn.classList.add("armed");
+        delBtn.textContent = "确认删除";
+        log("再点一次确认删除「" + p.name + "」", "warn");
+        return;
+      }
+      delBtn.disabled = true;
       api("/api/project/delete", { name: p.name }).then(function () {
         log("项目已删除：" + p.name, "ok");
-        projectsRender();
+        if (p.name !== cur) {
+          projectsRender();
+          return null;
+        }
+        // 删的是当前打开的项目：跳到剩余最近项目；一个不剩就新建空白工程
+        return api("/api/projects").then(function (r2) {
+          var rest = r2.projects || [];
+          if (rest.length) {
+            location.href = "/project/" + rest[0].name + "?fresh=1";
+            return null;
+          }
+          return api("/api/project/create", { blank: true }).then(function (r3) {
+            location.href = r3.url + "?fresh=1";
+          });
+        });
       }).catch(function (e) {
+        delBtn.disabled = false;
+        armed = false;
+        delBtn.classList.remove("armed");
+        delBtn.textContent = "⌫";
         log("删除失败：" + e.message, "err");
       });
     };
