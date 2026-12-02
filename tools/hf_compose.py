@@ -1475,13 +1475,31 @@ def compose(spec, spec_sha=None, no_sfx=False, spec_name=None):
     spec_ink_default = design_colors.get("text_primary") or "#ffffff"
     has_video = any(scene.get("video") for scene in scenes)
     body_bg = "transparent" if has_video else "var(--ground)"
+
+    def _contrast_ink(bg_hex):
+        """按 WCAG 亮度返回与背景对比的墨色（深底白字/浅底深字）。"""
+        h = str(bg_hex or "").lstrip('#')
+        if len(h) != 6:
+            return None
+        try:
+            r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        except ValueError:
+            return None
+        lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        return "#18191C" if lum > 0.35 else "#FFFFFF"
+
     scene_styles = []
     for idx, scene in enumerate(scenes):
         s_bg = esc(scene.get("bg", spec_bg_default))
-        color = esc(scene.get("text_color", spec_ink_default))
+        # 文字色: 场景显式 text_color 优先；否则按该镜背景对比取墨色
+        # （品牌全局 ink 只适配单一底色，深浅交替的背景必须逐镜对比）
+        color = esc(scene.get("text_color") or _contrast_ink(s_bg)
+                    or spec_ink_default)
         bg_style = "transparent" if scene.get("video") or scene.get("type") == "lottie" else s_bg
         scene_styles.append(
-            f'  #scene-{idx} {{ background: {bg_style}; color: {color}; }}')
+            f'  #scene-{idx} {{ background: {bg_style}; color: {color}; }}\n'
+            f'  #scene-{idx} > * {{ color: {color}; }}')
 
     design_root, design_scene = _design_css(spec, bg)
     style_block = "\n".join(scene_styles)
