@@ -48,6 +48,9 @@
 
 .pvtool { width: 30px; padding: 6px 0; text-align: center; }
 .pvtool[disabled] { width: 30px; }
+/* 带文字的胶囊按钮（如「🎯 问AI」）：放开固定宽度，避免被 30px
+   挤压换行成竖长怪形状；单行显示、左右留白。 */
+#pvtool-draw-ai { width: auto; padding: 6px 10px; white-space: nowrap; }
 /* 窄屏：滑块/时间码弹性收缩 */
 .transport input[type=range] { flex: 0 1 auto; min-width: 40px; }
 .transport .tc { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
