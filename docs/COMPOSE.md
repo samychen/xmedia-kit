@@ -391,7 +391,7 @@ filmstrip 立刻不同。旁白拟合时长的片段（有 `narration`）拒绝�
 | Lottie 场景 | `scenes[].type: "lottie"` + `src` / `speed` / `loop` / `x` / `y`；Studio 模板库提供 `lottie-pulse` 内置入口，也可在 Inspector 添加、编辑、预览并随 MP4 导出。`x`/`y` 是宿主中心的归一化位置（0~1，默认 0.5），可在主预览直接拖拽，释放后写回 spec 并重组。内置素材会自动复制进项目；浏览器预览内联离线播放器与 JSON；CEF 导出走 rlottie 原生层，同一份场景时钟与宿主矩形驱动 |
 | 模板元素定位 | 内置文本场景拖动 `.scene-stack`，`outro` 拖动 `.scene-inv`；自定义模板用 `drag_selector` 显式指定可见内容组（支持逗号分隔的简单 class/id/tag 选择器）。HTML 场景只标记 `.anim*` 内容元素，无匹配时回落 `.content`/`.stage` 等语义容器，绝不标记 `.scene-html-root`/`.wrap` 或背景装饰；每个元素独立存 `element_offsets[data-mc-drag-id] = {x, y}`，旧 `offset_x`/`offset_y` 仅作内容元素默认值。位移用独立 CSS `translate` 叠加，不干扰 GSAP `transform`；拖拽保持播放时间、播放状态、选中与无关 spec 字段，CEF 导出自然光栅化偏移 |
 | 页面数据注入 | `html_bake --data '<json>'`（`window.update(d)` 契约，首帧后注入一次） |
-| 嵌套合成 + 变量 | spec `content` 手写 `data-composition-src` / `data-variable-values`（注入 runtime 页内挂载，子合成经 `__hyperframes.getVariables()` 消费） |
+| 嵌套合成 + 变量 | spec `content` 手写 `data-composition-src` / `data-variable-values`（注入 runtime 页内挂载，子合成经 `__xmedia.getVariables()` 消费） |
 | 元数据导出 | 自动产出 `<out>.html_elements.json`（元素时序/矩形，毫秒域；调试与合成工具消费）。`video`/`audio` 元素额外带逐帧渲染态 `opacity`（自身 × 祖先）与 `clip`（祖先 `clip-path(inset)` 交集）——转场 / 入场动画就是靠它落到视频原生层上的 |
 | 契约自查 | `validate.py <html> [--json]`（composition 根/duration/clip/__timelines/GSAP/file:// 子资源告警——agent 无人值守的前置门） |
 | 原版契约兼容 | 生成器自动保证：`data-composition-id` 根 + clip `data-start/duration`(秒) + paused GSAP 注册 `window.__timelines` + 内联 GSAP（离线确定性）；驱动 = 注册表 `totalTime(秒+1e-3)` + 采集端 `data-time-unit="s"` 秒→毫秒归一（契约对齐） |
@@ -915,7 +915,7 @@ stdout 严格只输出 JSON-RPC 行，日志走 stderr。
  "content": [{"text": "<div data-composition-src='./sub.html' data-variable-values='{\"title\":\"Pro\"}'></div>"}]}
 ```
 
-子合成内通过 `window.__hyperframes?.getVariables?.()` 消费变量。
+子合成内通过 `window.__xmedia?.getVariables?.()` 消费变量。
 
 ## 文档站与作品轮播
 
