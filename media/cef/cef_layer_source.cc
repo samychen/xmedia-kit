@@ -36,7 +36,7 @@ struct CefLayerSource::Impl : public cef::HtmlBrowserListener {
   cef::CefRuntime& runtime = cef::CefRuntime::Instance();
   cef::BrowserHandle browser;
 
-  // HyperFrames 元数据：采集脚本上报 → 解析合并。pump 线程写；宿主在
+  // 元素元数据：采集脚本上报 → 解析合并。pump 线程写；宿主在
   // Stop 之后读（无并发）或运行中自持锁。
   HtmlElementMetaTable elements;
   bool any_report = false;
@@ -226,8 +226,8 @@ bool CefLayerSource::Start(const Config& config) {
         }
       }
     }
-    impl_raw->runtime.SetHfRuntimeEnabled(
-        impl_raw->config.hyperframes_runtime);
+    impl_raw->runtime.SetCompositionRuntimeEnabled(
+        impl_raw->config.composition_runtime);
     if (!impl_raw->runtime.Init(framework_dir, subprocess)) {
       LOG(ERROR) << "cef layer: CEF runtime init failed";
       impl_raw->running.store(false);

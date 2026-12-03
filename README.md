@@ -318,7 +318,7 @@ xmedia-kit/
 ├── tools/                   ✅ `tools/*.py` 14,437 行（30 个脚本）+ 8 个 C++ + 2 个 HTML
 │                               全目录 58 个受控文件；check_invariants.py（C1–C31 / 670 文件）
 │                               inspect/ → xmedia-inspect（probe · decode · sync）
-│                               hf_* / xmedia* → AI 视频管线本体（见 docs/TOOLS.md §10）
+│                               compose.py / studio.py / xmedia.py → AI 视频管线本体（见 docs/TOOLS.md §10）
 │                            ⬜ golden_record.py · golden_diff.py · verify_e2e.py
 ├── examples/                ✅ 14 个可执行目标 / 4,555 行 .cc + 2 个宿主样板头
 │                               （headless 156 · play_sdl2 161 · pull_frames 246 ·

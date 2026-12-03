@@ -293,7 +293,7 @@ TEST(VideoEncoderDedupTest, IdenticalConsecutiveFramesSkipConversion) {
 }
 
 
-// VP9 alpha（HyperFrames alpha_mode=1 对齐）：kARGB 输入经 BGRA→YUVA420P
+// VP9 alpha（alpha_mode=1）：kARGB 输入经 BGRA→YUVA420P
 // 转换、libvpx-vp9 alpha_mode=1 编进同一条 VP9 流，解码回来必须是
 // yuva420p 且 A 面保留每帧的透明度。判别性断言在 alpha 平面：不透明帧
 // A=255、透明帧 A=0——没有 alpha 通路时 sws 的 A 面是未定义字节，解回

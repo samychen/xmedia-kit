@@ -76,7 +76,7 @@ store 化顺序：先把这两个环里的可变标量收进 store，环自然�
 - `tools/studio_ui.html` 是产物：手改会被 `check-freshness` 拦截。
 - ~~分片文件的 lint 以 0 error 为门槛；`no-undef` 在分片上关闭~~
   → M5 已恢复全量 no-undef（ESM 显式 import；桥接名在 eslint globals）。
-- e2e 需要运行中的 studio 服务（`hf_studio.py --serve`）与 Chromium；
+- e2e 需要运行中的 studio 服务（`studio.py --serve`）与 Chromium；
   M7 起已纳入 CI `web` job 的 e2e 步骤。
 
 ## 6. M5 第一阶段：store 化 + ESM + Vite（2026-11-17）
@@ -169,7 +169,7 @@ accessor 可观测、环上标量不再进 import 图。
 ### 7.5 M7：e2e 入 CI
 
 CI `web` job 扩展为两段：hermetic gate（不变）+ 真实链路 e2e
-（起 hf_studio --serve → gallery spec 合成契约 → Playwright Chromium
+（起 studio --serve → gallery spec 合成契约 → Playwright Chromium
 跑交互基线，控制台零 error 为硬断言）。
 
 ### 7.6 M5/M6 完成后的状态

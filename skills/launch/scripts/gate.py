@@ -68,10 +68,10 @@ def main(project_dir):
     proc = subprocess.run(
         [sys.executable,
          os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                      "..", "..", "..", "tools", "hf_validate.py"),
+                      "..", "..", "..", "tools", "validate.py"),
          html_file],
         capture_output=True, text=True, timeout=120)
-    check("hf_validate_0_errors", proc.returncode == 0,
+    check("validate_0_errors", proc.returncode == 0,
           (proc.stdout or proc.stderr)[-200:])
 
     _result()

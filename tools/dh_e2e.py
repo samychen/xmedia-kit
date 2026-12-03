@@ -13,7 +13,7 @@ sys_path = os.path.dirname(TOOLS)
 import sys  # noqa: E402
 
 sys.path.insert(0, TOOLS)
-import hf_digital_human as dh  # noqa: E402
+import digital_human as dh  # noqa: E402
 
 SOURCE_IMG = os.path.expanduser(
     os.environ.get("XMEDIA_SADTALKER_HOME", "~/.xmedia/engines/SadTalker")

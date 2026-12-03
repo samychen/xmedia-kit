@@ -317,7 +317,7 @@ function buildSceneClip(idx, lane, tr) {
       var lane2 = over && over.closest ? over.closest(".tl-lane[data-kind='scene']") : null;
       var zone = over && over.closest ? over.closest(".tl-lane[data-newtrack='1']") : null;
       if (!lane2 && !zone) {
-        // 向下拖过最后一条场景轨（进入字幕/音频区）→ 新轨道插入位，对齐 HyperFrames "+ New track"
+        // 向下拖过最后一条场景轨（进入字幕/音频区）→ 新轨道插入位，对齐 "+ New track"
         var lastBottom = -Infinity;
         document.querySelectorAll(".tl-lane[data-kind='scene']").forEach(function (el) {
           lastBottom = Math.max(lastBottom, el.getBoundingClientRect().bottom);
@@ -871,7 +871,7 @@ export function renderTimeline() {
         });
         lane.appendChild(addEnd);
       });
-      // 新轨道插入区（对齐 HyperFrames "+ New track"）：场景轨末尾、字幕/音频之前。
+      // 新轨道插入区（对齐 "+ New track"）：场景轨末尾、字幕/音频之前。
       // 向下拖片段到此（或越过场景轨末尾）即创建新叠加轨，字幕/音频行随之下移。
       var zoneTr = maxSceneTrack() + 1;
       var zoneRow = mk("div", "tl-row v-scene new-track-row");

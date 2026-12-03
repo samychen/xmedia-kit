@@ -22,7 +22,7 @@
 # demuxer/decoder tests need and keeps the build near 3 minutes on 2 cores.
 # Add components here rather than passing --enable-everything, so build time
 # stays bounded.
-# 2026-11-04（HyperFrames 能力移植）：+gif/mov 容器与编解码、prores_ks、
+# 2026-11-04：+gif/mov 容器与编解码、prores_ks、
 # pcm_s16le、aecho/equalizer/anlmdn/asetrate/aresample/atempo 滤镜——对应
 # GIF/ProRes 输出与音频滤镜预设集（docs/cicada-port/PROGRESS.md 登记项）。
 #

@@ -292,62 +292,62 @@ if(XMEDIA_ENABLE_FFMPEG)
     endif()
   endif()
 
-  # ---- hf_tts/hf_compose 链路冒烟（纯 Python）：本地 HTTP mock 充当 TTS
+  # ---- tts/compose 链路冒烟（纯 Python）：本地 HTTP mock 充当 TTS
   # 服务（固定 wav 字节），不依赖 say/网络——http provider、类型聚合
   # （stats 无 text 不漏旁白）、幂等复跑、compose 拟合与 <audio> 发射。
   find_program(XMEDIA_PYTHON3 python3)
   if(XMEDIA_ENABLE_FFMPEG AND XMEDIA_PYTHON3)
-    add_test(NAME hf_tts_smoke
+    add_test(NAME tts_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_tts_smoke.py")
-    set_tests_properties(hf_tts_smoke PROPERTIES TIMEOUT 120)
+            "${CMAKE_SOURCE_DIR}/tests/unit/tts_smoke.py")
+    set_tests_properties(tts_smoke PROPERTIES TIMEOUT 120)
 
-    # ---- hf_studio：契约页预览驱动注入冒烟（chrome/幂等/契约语义不变）。
-    add_test(NAME hf_studio_smoke
+    # ---- studio：契约页预览驱动注入冒烟（chrome/幂等/契约语义不变）。
+    add_test(NAME studio_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_studio_smoke.py")
-    set_tests_properties(hf_studio_smoke PROPERTIES TIMEOUT 120)
+            "${CMAKE_SOURCE_DIR}/tests/unit/studio_smoke.py")
+    set_tests_properties(studio_smoke PROPERTIES TIMEOUT 120)
 
-    # ---- hf_keyframes：关键帧增强的兼容性门（旧 spec 逐字节不变）。
-    add_test(NAME hf_keyframes_smoke
+    # ---- keyframes：关键帧增强的兼容性门（旧 spec 逐字节不变）。
+    add_test(NAME keyframes_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_keyframes_smoke.py")
-    set_tests_properties(hf_keyframes_smoke PROPERTIES TIMEOUT 30)
+            "${CMAKE_SOURCE_DIR}/tests/unit/keyframes_smoke.py")
+    set_tests_properties(keyframes_smoke PROPERTIES TIMEOUT 30)
 
-    add_test(NAME hf_studio_bake_fallback_smoke
+    add_test(NAME studio_bake_fallback_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_studio_bake_fallback_smoke.py")
-    set_tests_properties(hf_studio_bake_fallback_smoke PROPERTIES TIMEOUT 30)
+            "${CMAKE_SOURCE_DIR}/tests/unit/studio_bake_fallback_smoke.py")
+    set_tests_properties(studio_bake_fallback_smoke PROPERTIES TIMEOUT 30)
 
-    add_test(NAME hf_pw_bake_smoke
+    add_test(NAME pw_bake_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_pw_bake_smoke.py")
-    set_tests_properties(hf_pw_bake_smoke PROPERTIES TIMEOUT 180)
+            "${CMAKE_SOURCE_DIR}/tests/unit/pw_bake_smoke.py")
+    set_tests_properties(pw_bake_smoke PROPERTIES TIMEOUT 180)
 
-    add_test(NAME hf_digital_human_smoke
+    add_test(NAME digital_human_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_digital_human_smoke.py")
-    set_tests_properties(hf_digital_human_smoke PROPERTIES TIMEOUT 120)
+            "${CMAKE_SOURCE_DIR}/tests/unit/digital_human_smoke.py")
+    set_tests_properties(digital_human_smoke PROPERTIES TIMEOUT 120)
 
-    add_test(NAME hf_lottie_scene_smoke
+    add_test(NAME lottie_scene_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_lottie_scene_smoke.py")
-    set_tests_properties(hf_lottie_scene_smoke PROPERTIES TIMEOUT 120)
+            "${CMAKE_SOURCE_DIR}/tests/unit/lottie_scene_smoke.py")
+    set_tests_properties(lottie_scene_smoke PROPERTIES TIMEOUT 120)
 
     # ---- gallery：示例库每个 spec 走 compose + validate。纯 Python，不需要
-    # 烘焙二进制，所以和 hf_tts/hf_ai 同处（不随 html_bake 一起消失）——
+    # 烘焙二进制，所以和 tts/ai 同处（不随 html_bake 一起消失）——
     # 示例库烂掉 = 生态门面烂掉，这条该在最普通的构建里就守着。
     add_test(NAME gallery_smoke
         COMMAND ${XMEDIA_PYTHON3}
             "${CMAKE_SOURCE_DIR}/tests/unit/gallery_smoke.py")
     set_tests_properties(gallery_smoke PROPERTIES TIMEOUT 180 RUN_SERIAL true)
 
-    # ---- hf_ai：ASR 分段字幕 / 素材导入 / Agent 规则 / MCP stdio /
+    # ---- ai：ASR 分段字幕 / 素材导入 / Agent 规则 / MCP stdio /
     # Ask AI HTTP 闭环冒烟（临时端口自起自停，不依赖 8120 常驻服务）。
-    add_test(NAME hf_ai_smoke
+    add_test(NAME ai_smoke
         COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/hf_ai_smoke.py")
-    set_tests_properties(hf_ai_smoke PROPERTIES TIMEOUT 240)
+            "${CMAKE_SOURCE_DIR}/tests/unit/ai_smoke.py")
+    set_tests_properties(ai_smoke PROPERTIES TIMEOUT 240)
 
 
     # ---- 以下三条要真的烘焙，因此只在 html_bake 目标存在时注册。
@@ -356,18 +356,18 @@ if(XMEDIA_ENABLE_FFMPEG)
     if(TARGET html_bake)
       # 视频素材元素全链（FFmpeg 原生解码合成 + 帧推进 + 帧精度，
       # RUN_SERIAL 串行——CEF 烘焙重负载）。
-      add_test(NAME hf_video_scene_smoke
+      add_test(NAME video_scene_smoke
           COMMAND ${XMEDIA_PYTHON3}
-              "${CMAKE_SOURCE_DIR}/tests/unit/hf_video_scene_smoke.py")
-      set_tests_properties(hf_video_scene_smoke PROPERTIES TIMEOUT 300
+              "${CMAKE_SOURCE_DIR}/tests/unit/video_scene_smoke.py")
+      set_tests_properties(video_scene_smoke PROPERTIES TIMEOUT 300
           RUN_SERIAL true)
 
       # 时间轴片段切割的渲染侧闭环（video_from → data-media-start →
       # 烘焙帧对位；RUN_SERIAL 同 CEF 重负载）。
-      add_test(NAME hf_split_scene_smoke
+      add_test(NAME split_scene_smoke
           COMMAND ${XMEDIA_PYTHON3}
-              "${CMAKE_SOURCE_DIR}/tests/unit/hf_split_scene_smoke.py")
-      set_tests_properties(hf_split_scene_smoke PROPERTIES TIMEOUT 300
+              "${CMAKE_SOURCE_DIR}/tests/unit/split_scene_smoke.py")
+      set_tests_properties(split_scene_smoke PROPERTIES TIMEOUT 300
           RUN_SERIAL true)
 
       # xmedia CLI：doctor + init + render 一条命令全链。

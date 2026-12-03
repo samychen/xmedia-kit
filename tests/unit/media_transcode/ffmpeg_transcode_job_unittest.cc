@@ -748,7 +748,7 @@ TEST(TranscodeJobTest, CancelWhilePausedReportsCancelled) {
   std::remove(output.c_str());
 }
 
-}  // namespace// --- HyperFrames 对齐的输出格式扩展（2026-11-04 移植） -------------------
+}  // namespace// --- 输出格式扩展（2026-11-04 移植） -------------------
 // GIF：扩展名即裁决——video 编码器默认 gif，音频腿直接不建（gif 容器没有
 // 音频轨）。判据钉产物形态：单视频流、gif 容器、时长与输入一致。
 TEST(TranscodeJobTest, GifOutputEncodesWithoutAudio) {
@@ -939,7 +939,7 @@ TEST(TranscodeVerifySeekTest, ContentMismatchIsDetectedAndReported) {
 }
 
 
-// 分块转码（HyperFrames 分块语义）：keyframe 网格切窗 → 逐窗转码 →
+// 分块转码：keyframe 网格切窗 → 逐窗转码 →
 // Concat 无损拼接。mjpeg 输入全是 keyframe（帧内编码），窗边界精确。
 TEST(TranscodeJobTest, ChunkedTranscodeJoinsChunksSeamlessly) {
   const std::string input = CreateTestVideoFile("chunked");

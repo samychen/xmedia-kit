@@ -19,7 +19,7 @@ const spec = {
   scenes: [{ type: "title", text: "Digital Human E2E", duration: 2, bg: "#1a1a2e" }],
 };
 writeFileSync(specPath, JSON.stringify(spec));
-const composed = spawnSync("python3", [join(root, "tools", "hf_compose.py"),
+const composed = spawnSync("python3", [join(root, "tools", "compose.py"),
   specPath, "-o", contract], { encoding: "utf8" });
 if (composed.status !== 0) throw new Error(composed.stderr || composed.stdout);
 
@@ -27,7 +27,7 @@ const probe = net.createServer();
 await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
 const port = probe.address().port;
 await new Promise((resolve) => probe.close(resolve));
-const server = spawn("python3", [join(root, "tools", "hf_studio.py"), contract,
+const server = spawn("python3", [join(root, "tools", "studio.py"), contract,
   "--serve", "--spec", specPath, "--port", String(port), "--no-sfx"], {
   stdio: ["ignore", "pipe", "pipe"],
   env: { ...process.env, XMEDIA_DIGITAL_HUMAN_ALLOW_MOCK: "1" },
@@ -168,7 +168,7 @@ try {
   assert(await page.locator('[data-control="shape"] option').evaluateAll(
     (options) => options.map((option) => option.value)).then((values) =>
       ["16:9", "9:16", "1:1"].every((value) => values.includes(value))),
-  "画幅提供 HyperFrames 标准选项 16:9、9:16、1:1");
+  "画幅提供 标准选项 16:9、9:16、1:1");
   assert(await page.locator('[data-control="provider"] option').evaluateAll(
     (options) => options.map((option) => option.value)).then((values) =>
       values.length === 2 && values.includes("sadtalker") && values.includes("mock")),

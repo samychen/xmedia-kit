@@ -1,7 +1,7 @@
 {
   "name": "coral-pop",
   "description": "高对比珊瑚撞色风：墨黑底色 + 炽热珊瑚红主强调 + 米白文字，适合消费品/活动宣传与短视频",
-  "source": "灵感源自 HyperFrames Vibrant Coral Pop 美学方向（本地确定性重制）",
+  "source": "灵感源自 Vibrant Coral Pop 美学方向（本地确定性重制）",
   "colors": {
     "bg_primary": "#111111",
     "bg_secondary": "#1E1E1E",

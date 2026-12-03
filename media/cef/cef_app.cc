@@ -157,11 +157,11 @@ void MediaCefApp::OnScheduleMessagePumpWork(int64_t delay_ms) {
   CefArmExternalMessagePump(delay_ms);
 }
 
-// HyperFrames 原版页内 runtime（vendor：assets/hyperframes/runtime.iife.js，
-// Apache 2.0）：GSAP 时间线接线 + hf.seek 确定性驱动。编译期内嵌——渲染进程
-// OnContextCreated 时在页面脚本前注入（evaluateOnNewDocument 等价物）。
-const char kHyperframesRuntime[] =
-#include "media/cef/hyperframes_runtime.inc"
+// 页内 runtime（vendor：assets/vendor/runtime.iife.js，Apache 2.0）：GSAP
+// 时间线接线 + seek 确定性驱动。编译期内嵌——渲染进程 OnContextCreated 时
+// 在页面脚本前注入（evaluateOnNewDocument 等价物）。
+const char kCompositionRuntime[] =
+#include "media/cef/composition_runtime.inc"
     ;
 
 void MediaCefApp::OnWebKitInitialized() {
@@ -176,14 +176,14 @@ void MediaCefApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
   if (renderer_router_) {
     renderer_router_->OnContextCreated(browser, frame, context);
   }
-  // HyperFrames 原版契约：runtime 先于页面脚本执行（它接线 data-*
+  // 原版契约：runtime 先于页面脚本执行（它接线 data-*
   // 声明与 GSAP 时间线）。门控：仅 HF 契约页注入（runtime 接管 .clip
   // 可见性，非 HF 页的元数据采集会失效——smoke 页实测）。开关由浏览器
   // 进程 OnBeforeCommandLineProcessing 传播到渲染子进程命令行。
   auto global_cmd = CefCommandLine::GetGlobalCommandLine();
   if (global_cmd->HasSwitch("xmedia-hf-runtime") &&
       frame && frame->IsMain()) {
-    frame->ExecuteJavaScript(kHyperframesRuntime, frame->GetURL(), 0);
+    frame->ExecuteJavaScript(kCompositionRuntime, frame->GetURL(), 0);
   }
 }
 

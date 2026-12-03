@@ -166,7 +166,7 @@ LINE_LIMIT_ALLOWLIST = {
              "construction."),
     "media/base/html_rects_payload.cc": (
         620, "One hand-written schema-directed JSON reader (JsonCursor plus "
-             "one Read* function per shape) for the payload hf_compose emits. "
+             "one Read* function per shape) for the payload compose emits. "
              "There is no jsoncpp in this tree and no general JSON capability "
              "by design: the schema is fixed and flat, and the parser is the "
              "place that enforces it. The functions form a mutually recursive "

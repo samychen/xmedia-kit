@@ -172,8 +172,8 @@ surface** 让例子自包含、不依赖窗口系统。
 **已知边界**：元素出生效窗的首帧可能仍缺该元素（CEF 对 visibility 恢复的重绘
 惰性，隐藏方向精确）；平铺光栅裁切对重叠元素透底，非重叠布局是精确前提。
 
-判据：`ctest html_bake_smoke`（冒烟）、`hf_video_scene_smoke`（视频层帧精度）、
-`hf_split_scene_smoke`（切割对位 + 交叉淡化）。
+判据：`ctest html_bake_smoke`（冒烟）、`video_scene_smoke`（视频层帧精度）、
+`split_scene_smoke`（切割对位 + 交叉淡化）。
 
 ## 6. `doc_snippets/cookbook_smoke.cc` — 文档的可编译形式
 

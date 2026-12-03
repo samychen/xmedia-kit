@@ -9,7 +9,7 @@ description: xmedia-kit AI 视频生成管线——agent 按 spec JSON 确定性
 HTML、音频混音逐层确定；视频像素层 GPU 合成后双烘差异仅启动区 2 帧，
 细节见文档「确定性边界」）。本仓库
 （xmedia-kit）是唯一真源：完整 schema、字段语义、已知边界见
-`docs/HF_COMPOSE.md`——与本技能冲突时以文档为准。
+`docs/COMPOSE.md`——与本技能冲突时以文档为准。
 
 ## 两种工作流
 
@@ -51,7 +51,7 @@ python3 tools/xmedia.py render demo.json --out demo.mp4
 share-copy.md 见工作流 B）：
 
 ```bash
-# 1. 写 spec JSON（可直接复制 docs/HF_COMPOSE.md 的 demo.json 示例）
+# 1. 写 spec JSON（可直接复制 docs/COMPOSE.md 的 demo.json 示例）
 
 # 2. TTS 旁白（可选；say 离线零依赖，或 OmniVoice 式 HTTP 服务）
 python3 tools/xmedia.py tts demo.json            # → demo.narrated.json + voice/
@@ -67,12 +67,12 @@ python3 tools/xmedia.py validate demo.html
 python3 tools/xmedia.py studio demo.html
 python3 tools/xmedia.py studio demo.html --serve --spec demo.narrated.json --port 8120
 
-# 6. 烘焙（--seconds 取 hf_compose 打印的总时长；尺寸与 format 对齐；
+# 6. 烘焙（--seconds 取 compose 打印的总时长；尺寸与 format 对齐；
 #    烘焙用原契约页 demo.html，不用 studio 页）
 python3 tools/xmedia.py render demo.narrated.json --out demo.mp4 --no-tts
 ```
 
-AI 能力子命令（详见 `docs/HF_COMPOSE.md`「AI 能力集成」）：
+AI 能力子命令（详见 `docs/COMPOSE.md`「AI 能力集成」）：
 
 ```bash
 # 素材自动导入：实长排时间轴 + ASR 字幕 + 品牌片尾卡
@@ -89,8 +89,8 @@ python3 tools/xmedia.py mcp --studio-url http://127.0.0.1:8120
 ## 硬性约定
 
 - agent **不手写 HTML** 冒充管线产物——手写页（进阶场景）也必须过
-  hf_validate，且没有生成器注释（来源不可证，见下）
-- `--seconds` 取 hf_compose 打印的总时长（旁白拟合后 ≠ 手写 duration
+  validate，且没有生成器注释（来源不可证，见下）
+- `--seconds` 取 compose 打印的总时长（旁白拟合后 ≠ 手写 duration
   之和）
 - `--width/--height` 与 `composition.format` 对齐：16:9→1920×1080、
   9:16→1080×1920、1:1→1080×1080、4:5→1080×1350
@@ -115,19 +115,19 @@ grep generator demo.html_elements.json         # 工具指纹
 | `composition` | `{id, format, width, height, fps}`——format 预设覆盖 width/height |
 | `scenes[].type` | `title`/`text`/`outro`/`quote`/`list`/`stats`/`comparison` |
 | `scenes[].animation` | `fade_in`/`fade_in_up`/`fade_in_down`/`slide_in_left`/`slide_in_right`/`scale_in` |
-| `scenes[].narration` | 旁白路径（hf_tts 回填）；场景时长 = 旁白实长 + padding |
+| `scenes[].narration` | 旁白路径（tts 回填）；场景时长 = 旁白实长 + padding |
 | `scenes[].narration_volume` / `audio` | 旁白音量 / BGM `{src, volume, fade_in, fade_out}`；音频文件缺失 → 输出无音轨并提示 |
 | `scenes[].video` | 实拍视频素材路径（相对 spec 目录或绝对路径），画面走烘焙侧原生视频层 |
-| `captions` | `{enabled, segments:[{start,end,text}]}`——**全局绝对秒**分段字幕，由 `hf_asr.py` 产出；自动按场景窗口裁剪。场景级 `scenes[].captions` 用**场景相对秒** |
+| `captions` | `{enabled, segments:[{start,end,text}]}`——**全局绝对秒**分段字幕，由 `asr.py` 产出；自动按场景窗口裁剪。场景级 `scenes[].captions` 用**场景相对秒** |
 
 专有字段（quote/author、items、value/description、left/right_items）见
-`docs/HF_COMPOSE.md`。TTS 可朗读文本 = `text` 优先、按类型聚合专有字段
+`docs/COMPOSE.md`。TTS 可朗读文本 = `text` 优先、按类型聚合专有字段
 （stats 取 value/description 等——专有类型不因无 text 漏旁白）。
 
 ## Agent / MCP / Ask AI
 
 Agent **不手写 HTML**，按 schema 填 spec JSON；所有外部 spec 都要过
-`hf_agent.validate_spec()` 硬门（场景类型、时长、禁止远程 URL）。
+`agent.validate_spec()` 硬门（场景类型、时长、禁止远程 URL）。
 
 - Studio 右下角 `Ask AI`（Ctrl/⌘ + K）：自然语言 → `/api/agent` → 写回 spec
   → 重组 → 预览/时间轴同步刷新。本地规则引擎零配置可用；设置
@@ -154,8 +154,8 @@ Agent **不手写 HTML**，按 schema 填 spec JSON；所有外部 spec 都要�
 
 ## 常见坑
 
-- 改了 spec 重跑：hf_tts 幂等（text 变了会重新生成对应场景旁白）
+- 改了 spec 重跑：tts 幂等（text 变了会重新生成对应场景旁白）
 - `--chunks N>1`：音频块边界 ±1 AAC 帧（≈21ms）相移；采样级精确用
   `--chunks 1`；拼接产物不保留 MP4 metadata——验源用 HTML/sidecar 锚点
 - 测试样例：`tests/testdata/tts/`（固定旁白 wav + 混合类型 spec）；
-  回归 `ctest -R hf_tts_smoke`
+  回归 `ctest -R tts_smoke`

@@ -1,7 +1,7 @@
 {
   "name": "editorial-forest",
   "description": "文艺森林编辑风：浅灰绿纸感底 + 深森墨绿文字 + 洋红细节点缀，适合设计/文化/品牌故事",
-  "source": "灵感源自 HyperFrames Editorial Light / Sage 美学方向（本地确定性重制）",
+  "source": "灵感源自 Editorial Light / Sage 美学方向（本地确定性重制）",
   "colors": {
     "bg_primary": "#EAECE4",
     "bg_secondary": "#DCE2D5",

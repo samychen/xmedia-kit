@@ -4,7 +4,7 @@
 
 | 规则 | 检查 |
 | --- | --- |
-| hf_validate 0 errors | `python3 tools/hf_validate.py contract.html` exit 0 |
+| validate 0 errors | `python3 tools/validate.py contract.html` exit 0 |
 | schema_version = "1.0" | spec.json |
 | scenes 非空且 ≤ 上限 | spec.json |
 | storyboard.arc 与 frames 非空、与 scenes 同长 | spec.json storyboard 段 |

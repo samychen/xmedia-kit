@@ -1,5 +1,5 @@
 /* /api/state 契约测试（M4 首切片）：
- * 服务端是权威（hf_studio.py _api_state），前端在 /api 边界用 zod 消费。
+ * 服务端是权威（studio.py _api_state），前端在 /api 边界用 zod 消费。
  * fixtures/tests/fixtures-state.json 是 Phase 0 从真实服务录制的黄金响应；
  * schema 与 src/schemas/state.schema.json（JSON Schema 提取自服务端）对齐。
  * 服务端加字段 → fixture 更新 + 本测试同步；删字段 → 两端一起红。

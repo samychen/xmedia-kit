@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 //
-// html_bake — HyperFrames html_bake 对齐：HTML → 视频离线烘焙。
+// html_bake — HTML → 视频离线烘焙。
 //
 //   ./html_bake --url file:///.../smoke.html --out out.mkv
 //               [--seconds 1.0] [--fps 10] [--width 320] [--height 240]
@@ -24,7 +24,7 @@
 // 已知边界（如实登记）：
 //  * 元素出生效窗的首帧可能仍缺该元素——CEF 渲染器对 visibility 恢复的
 //    重绘惰性（隐藏方向精确：非活动元素不被采样；内容验证式重绘可缩小
-//    但不能消除）。HyperFrames 原版无此问题：其页面框架自持渲染。
+//    但不能消除）。页面框架自持渲染时无此问题。
 //  * 平铺光栅裁切对重叠元素透底：非重叠布局是精确前提。
 
 #define GLFW_INCLUDE_NONE
@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
   }
 
   // 产物来源锚点（provenance）：MP4 容器 metadata 记录工具名 + HTML
-  // sha256。HTML 头部内嵌 hf_compose 生成器注释与 spec 摘要——
+  // sha256。HTML 头部内嵌 compose 生成器注释与 spec 摘要——
   // MP4 → HTML → spec 可逐级验源（ffprobe -show_format 可见 comment）。
   std::string provenance = "xmedia-kit html_bake";
   {

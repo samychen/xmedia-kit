@@ -5,7 +5,7 @@
 #ifndef XMEDIA_MEDIA_GL_GL_ELEMENT_COMPOSER_H_
 #define XMEDIA_MEDIA_GL_GL_ELEMENT_COMPOSER_H_
 
-// GlElementComposer — 元素拆纹理 GPU 渲染路径（HyperFrames 对齐）。
+// GlElementComposer — 元素拆纹理 GPU 渲染路径。
 //
 // HTML 层（CEF OSR）带元素元数据时，不再整层画一张 quad，而是每个生效
 // 元素一个场景层：同一张 OSR 帧上传进各元素层，SetLayerSourceRect 采该

@@ -197,7 +197,7 @@ if(XMEDIA_ENABLE_CURL)
   xmedia_configure_target(xmedia_curl)
 endif()
 
-# --- CEF OSR：HTML 组合图层（HyperFrames 对齐，2026-11 移植） -------------
+# --- CEF OSR：HTML 组合图层（2026-11 移植） -------------
 # 单独 target：CEF 是重依赖（二进制 distro + wrapper 构建），且产物是
 # GlLayerSource 的一个生产者——播放 SDK 不默认携带。门控语义对齐
 # MediaComponent：distro 缺失绝不 fail configure，降级 XMEDIA_HAS_CEF=0。

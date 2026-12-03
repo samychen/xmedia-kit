@@ -22,9 +22,9 @@
 > 两者对应的目录/文件在整部 git 历史里从未存在；② 选项数 10 → **11**；
 > ③ `check_invariants` 曾一度 10 条违规（C1×4 / C5×2 / C23×2 / C25×2），
 > 现已清零，本轮同时恢复了被误删的 fuzz targets。
-> ④ 本文档只覆盖播放器 SDK 那条线；**AI 视频管线**（`tools/hf_*` + `html_bake`
+> ④ 本文档只覆盖播放器 SDK 那条线；**AI 视频管线**（`tools/compose.py` 等 + `html_bake`
 > + Studio + MCP，近两周 6,600+ 行增量）的记录在
-> [HF_COMPOSE.md](HF_COMPOSE.md) 与 [PROJECT-REVIEW.md](PROJECT-REVIEW.md)。
+> [COMPOSE.md](COMPOSE.md) 与 [PROJECT-REVIEW.md](PROJECT-REVIEW.md)。
 
 ---
 
