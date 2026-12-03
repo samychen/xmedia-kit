@@ -659,7 +659,8 @@ def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
         inner = f'<div class="scene-stack">{KICKER}{HAIRLINE}'
         inner += f'<p class="scene-body">{text}</p>'
         for c in content:
-            cc = esc(c.get("text", ""))
+            # 与 list 分支一致：content 元素可能是 {"text": ...} 或裸字符串
+            cc = esc(c.get("text", "") if isinstance(c, dict) else str(c))
             inner += f'<p class="scene-item">{cc}</p>'
         inner += '</div>'
     elif typ == "quote":

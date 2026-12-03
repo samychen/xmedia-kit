@@ -474,6 +474,10 @@ def generate_multistep(message, base, spec_dir="", llm_config=None, on_step=None
     scenes_plan = plan.get("scenes") or []
     if not isinstance(scenes_plan, list) or not scenes_plan:
         raise LlmUnavailable("导演策划未返回有效分镜列表")
+    # LLM 偶尔返回字符串数组（["开场","主体"]）而非对象数组；
+    # 统一归一化为 dict，避免后续 sc_plan.get 抛 AttributeError。
+    scenes_plan = [sp if isinstance(sp, dict) else {"title": str(sp)}
+                   for sp in scenes_plan]
 
     fmt = str(plan.get("format") or (base.get("composition") or {}).get("format") or "16:9")
     dims = "1080x1920 (竖屏 9:16)" if fmt == "9:16" else "1920x1080 (横屏 16:9)"

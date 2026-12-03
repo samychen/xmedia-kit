@@ -935,7 +935,9 @@ def _synthesize_brand_voice(site_title, site_summary, background, fonts, shapes,
     radii = (shapes or {}).get("radii") or []
     avg_rad = 0.0
     if radii:
-        m_r = re.match(r"([\d.]+)", str(radii[0].get("value") or "0"))
+        r0 = radii[0]
+        r0_val = r0.get("value") if isinstance(r0, dict) else r0
+        m_r = re.match(r"([\d.]+)", str(r0_val or "0"))
         if m_r:
             avg_rad = float(m_r.group(1))
     font_str = " ".join(fonts or []).lower()

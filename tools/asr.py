@@ -105,7 +105,10 @@ def parse_whisper_json(obj):
         start = end = None
         off = seg.get("offsets")
         if isinstance(off, dict) and "from" in off and "to" in off:
-            start, end = float(off["from"]) / 1000.0, float(off["to"]) / 1000.0
+            try:
+                start, end = float(off["from"]) / 1000.0, float(off["to"]) / 1000.0
+            except (TypeError, ValueError):
+                start = end = None
         ts = seg.get("timestamps")
         if (start is None or end is None) and isinstance(ts, dict):
             try:

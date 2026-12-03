@@ -2090,7 +2090,8 @@ class StudioServer:
                 os.remove(fp)
             if brand.get("screenshot") == rp:
                 surfs = brand.get("product_surfaces") or []
-                brand["screenshot"] = surfs[0]["path"] if surfs else ""
+                brand["screenshot"] = (surfs[0].get("path") or "") \
+                    if surfs and isinstance(surfs[0], dict) else ""
 
         if isinstance(body.get("text_styles"), list):
             clean_ts = []
@@ -2649,7 +2650,9 @@ class StudioServer:
             if pos:
                 anchor = scenes[pos - 1]
                 if "start" in anchor or int(anchor.get("track") or 0) > 0:
-                    meta = (parse_scenes(self.current_html) or [None] * len(scenes))[pos - 1]
+                    parsed = parse_scenes(self.current_html) or []
+                    # HTML 与 spec 可能不同步（解析结果更短），越界时回退 None
+                    meta = parsed[pos - 1] if 0 <= pos - 1 < len(parsed) else None
                     end = (float(meta.get("start", 0)) if meta else 0) + \
                         float(anchor.get("duration") or job["duration"])
                     scene["track"] = int(anchor.get("track") or 0)
@@ -3602,6 +3605,12 @@ class StudioServer:
         discipline = ""
         direction = sb.get("direction") or {}
         if direction:
+            # breather 可能来自 LLM，为 null / 字符串；与 validate.py 一致做容错
+            try:
+                _breather_idx = int(direction.get("breather")) \
+                    if direction.get("breather") is not None else None
+            except (TypeError, ValueError):
+                _breather_idx = None
             two = direction.get("two_color") or {}
             discipline = (
                 "\n【叙事纪律（storyboard 方向块，逐帧编辑必须遵守）】\n"
@@ -3610,9 +3619,9 @@ class StudioServer:
                 + (f"- 两色纪律: ground {two.get('ground', '')} / ink "
                    f"{two.get('ink', '')}——强调只允许反转/放大/密度，"
                    "永不引入第三色\n" if two else "")
-                + (f"- breather: 第 {direction.get('breather', '?') + 1} 帧"
+                + (f"- breather: 第 {_breather_idx + 1} 帧"
                    "是刻意更静的节拍，不要过度动画\n"
-                   if "breather" in direction else "")
+                   if _breather_idx is not None else "")
                 + (f"- 负面清单（禁止）: "
                    f"{('、'.join(direction.get('banned', [])))}\n"
                    if direction.get("banned") else ""))
@@ -3623,7 +3632,7 @@ class StudioServer:
         hist_note = ""
         for r in reversed(runs):
             if r.get("backend") in ("claude", "codebuddy", "agent"):
-                hist_note = (f"- 历史感知：项目在 {r['ts']} 之后有人（非 "
+                hist_note = (f"- 历史感知：项目在 {r.get('ts', '')} 之后有人（非 "
                              "agent）改过的话，在那些改动之上继续，永不撤销"
                              "人的修改\n")
                 break
