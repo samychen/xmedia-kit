@@ -154,6 +154,10 @@ export function drawInit() {
   btn.onclick = function () {
     on = !on;
     this.classList.toggle("on", on);
+    /* 与「选择」工具互斥：绘制时熄灭选择，退出时恢复（否则两个
+       按钮同时高亮，用户以为状态错乱） */
+    var selBtn = $("pvtool-select");
+    if (selBtn) selBtn.classList.toggle("on", !on);
     drawToggle(on);
     var clr = $("pvtool-clear");
     if (clr) clr.style.display = on ? "" : "none";
@@ -171,6 +175,8 @@ export function drawInit() {
     showAiBtn(false);
     on = false;
     btn.classList.remove("on");
+    var selBtn = $("pvtool-select");
+    if (selBtn) selBtn.classList.add("on");
     drawToggle(false);
     var clr = $("pvtool-clear");
     if (clr) clr.style.display = "none";
