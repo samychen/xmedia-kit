@@ -7,7 +7,7 @@
 
 // CefLayerSource — the HTML composition layer for xmedia-kit's scene:
 // a CEF OSR browser whose OnPaint frames flow through the standard
-// GlLayerSource mailbox, plus the HyperFrames element-metadata collection
+// GlLayerSource mailbox, plus the element-metadata collection
 // (media/base/html_element_meta) wired to the mc.html.rects protocol.
 //
 // PORTRAIT OF THE ORIGINAL. Ported from the composition SDK's
@@ -56,14 +56,14 @@ class XMEDIA_MEDIA_EXPORT CefLayerSource {
     // distro layout itself (see cef_runtime CefBundlePaths / Init).
     std::string framework_dir;
     std::string subprocess_path;
-    // Bake 时钟（HyperFrames html_bake 对齐）：VirtualTime 驱动——CEF 的
+    // Bake 时钟（html_bake 契约）：VirtualTime 驱动——CEF 的
     // external_begin_frame + DevTools setVirtualTimePolicy，每
     // RequestVtStep() 前进一帧间隔，OnPaint 内容确定性推进。bake 输出的
     // 文档时刻 t = 帧序号 * (1000/fps)，与墙钟无关。
-    // HyperFrames 原版 runtime 注入（OnContextCreated 页面脚本前）。
+    // runtime 注入（OnContextCreated 页面脚本前）。
     // 仅 HF 契约页需要：runtime 接管 .clip 可见性，非 HF 页元数据采集
     // 会失效。默认关闭。
-    bool hyperframes_runtime = false;
+    bool composition_runtime = false;
     bool bake_virtual_time = false;
     // GUI 宿主模式：CEF 的 Init/pump 留在调用线程（CEF macOS 启动期要向
     // 主线程 dispatch，pump 线程上的 Init 会与主线程 run loop 互等死锁）。

@@ -97,7 +97,7 @@ def main():
         cli_help = run(["--help"]).stdout
         for cmd in ("import", "asr", "agent", "mcp"):
             assert cmd in cli_help, f"xmedia CLI 缺少 {cmd} 子命令"
-        for mod in ("hf_asr.py", "hf_import.py", "hf_agent.py",
+        for mod in ("asr.py", "importer.py", "agent.py",
                     "xmedia_mcp.py"):
             assert os.path.isfile(os.path.join(ROOT, "tools", mod)), \
                 f"AI 模块缺失：{mod}"

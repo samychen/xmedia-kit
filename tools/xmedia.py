@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # xmedia CLI：AI 视频生成管线的统一入口（生态门面）。
 #
-# 子命令全部委托既有工具（hf_tts/hf_compose/hf_validate/hf_studio）与
+# 子命令全部委托既有工具（tts/compose/validate/studio）与
 # html_bake 二进制——本文件只做编排、参数推导与 doctor 环境自检。
 #
 #   xmedia render <spec.json> --out out.mp4   # 全链：TTS→compose→validate→bake
@@ -90,13 +90,13 @@ def cmd_render(args):
     html = os.path.join(out_dir, stem + ".html")
 
     if not args.no_tts:
-        run([sys.executable, py_tool("hf_tts.py"), args.spec,
+        run([sys.executable, py_tool("tts.py"), args.spec,
              "-o", os.path.join(out_dir, stem + ".narrated.json")])
         spec = load_spec(os.path.join(out_dir, stem + ".narrated.json"))
         args.spec = os.path.join(out_dir, stem + ".narrated.json")
 
-    run([sys.executable, py_tool("hf_compose.py"), args.spec, "-o", html])
-    run([sys.executable, py_tool("hf_validate.py"), html])
+    run([sys.executable, py_tool("compose.py"), args.spec, "-o", html])
+    run([sys.executable, py_tool("validate.py"), html])
 
     # 总时长从契约页读取（compose 拟合后的权威值）。
     html_text = open(html, encoding="utf-8").read()
@@ -130,7 +130,7 @@ def md_inline(s):
 
 
 def md_to_html(md):
-    """HF_COMPOSE.md 子集的最小转换器（标题/代码块/表格/列表/引用/
+    """COMPOSE.md 子集的最小转换器（标题/代码块/表格/列表/引用/
     分隔线/段落）——零第三方依赖，`xmedia docs` 一条命令保持文档站
     与真源同步。"""
     out = []
@@ -210,7 +210,7 @@ def md_to_html(md):
 WORKS_INFO = {
     "product-launch": (
         "产品发布会",
-        "16:9 横屏：自定义 hf-brand-assemble 模板、stats 场景与 wipe / fade 转场。",
+        "16:9 横屏：自定义 brand-assemble 模板、stats 场景与 wipe / fade 转场。",
         ("16:9", "自定义模板", "转场")),
     "knowledge-cards": (
         "竖屏知识卡片",
@@ -427,12 +427,12 @@ def build_landing(body):
 
 
 def cmd_docs(args):
-    """文档站：docs/HF_COMPOSE.md → docs-site/index.html。
+    """文档站：docs/COMPOSE.md → docs-site/index.html。
 
     落地页模板在 tools/docs_landing.html；作品预览由 gallery 实拍产物
     转码到 docs-site/media/。正文仍逐字来自 markdown 真源。
     """
-    src = root("docs", "HF_COMPOSE.md")
+    src = root("docs", "COMPOSE.md")
     with open(src, "r", encoding="utf-8") as f:
         md = f.read()
     body = md_to_html(md)
@@ -481,7 +481,7 @@ def cmd_doctor(args):
            if f.endswith(".wav")] if os.path.isdir(root("assets", "sfx")) else []
     check("SFX 素材（assets/sfx）", len(sfx) >= 5,
           f"{len(sfx)} 个音效")
-    check("Studio 工具", os.path.isfile(py_tool("hf_studio.py")))
+    check("Studio 工具", os.path.isfile(py_tool("studio.py")))
     if os.path.isfile("/usr/bin/say"):
         try:
             voices = subprocess.run(["say", "-v", "?"], capture_output=True,
@@ -576,22 +576,22 @@ def cmd_storyboard(args):
     Arc 本身）。产出的 spec.storyboard 段供 Studio 分镜面板显示叙事
     徽标、供 agent 模式读方向块纪律（两色/breather/负面清单）。
     """
-    import hf_storyboard
+    import storyboard
     if not args.arc or args.arc == "list":
         print("xmedia: 商业叙事 Arc 模板（storyboard <arc> --message ...）：")
-        for a in hf_storyboard.arcs():
+        for a in storyboard.arcs():
             print(f"  {a['id']:<17} {a['frames']} 帧  {a['label']}")
         print("  要素：--message 一句话论点 / --audience 受众 / --mood "
               "音乐能量（HF 叙事计划四要素，第四个是 Arc 本身）")
         return
-    if args.arc not in hf_storyboard.ARCS:
+    if args.arc not in storyboard.ARCS:
         print(f"xmedia: 未知 Arc「{args.arc}」（storyboard list 查看全部）",
               file=sys.stderr)
         sys.exit(1)
     if not args.message:
         print("xmedia: 缺 --message（整片的一句话论点）", file=sys.stderr)
         sys.exit(1)
-    spec = hf_storyboard.build(
+    spec = storyboard.build(
         args.arc, args.message, audience=args.audience, mood=args.mood,
         fmt=args.format, fps=args.fps, voice=args.voice)
     if args.name:
@@ -602,7 +602,7 @@ def cmd_storyboard(args):
     with open(out, "w", encoding="utf-8") as f:
         json.dump(spec, f, ensure_ascii=False, indent=1)
         f.write("\n")
-    arc_def = hf_storyboard.ARCS[args.arc]
+    arc_def = storyboard.ARCS[args.arc]
     print(f"xmedia: 叙事计划就绪 {out}\n"
           f"  Arc「{arc_def['label']}」· message「{args.message[:36]}」"
           f"· 受众「{args.audience or '未设'}」\n"
@@ -876,7 +876,7 @@ def cmd_brand(args):
             sys.exit(1)
         print(open(path, encoding="utf-8").read())
         return
-    # apply（注入逻辑统一走 hf_agent.apply_brand——与 Studio 指令/Home
+    # apply（注入逻辑统一走 agent.apply_brand——与 Studio 指令/Home
     # 默认品牌同一份逻辑）
     path = os.path.join(d, args.name + ".json")
     if not os.path.exists(path):
@@ -889,7 +889,7 @@ def cmd_brand(args):
         sys.exit(1)
     spec = json.load(open(args.spec, encoding="utf-8"))
     sys.path.insert(0, TOOLS_DIR)
-    import hf_agent
+    import agent
     logo_src = ""
     if brand.get("logo_image"):
         # 品牌资产目录里的 logo → 绝对路径（契约页 file:// 可读）
@@ -897,7 +897,7 @@ def cmd_brand(args):
         logo_src = os.path.abspath(cand) if os.path.isfile(cand) else \
             brand["logo_image"]
     brand["logo_src"] = logo_src
-    spec, notes = hf_agent.apply_brand(spec, brand)
+    spec, notes = agent.apply_brand(spec, brand)
     with open(args.spec, "w", encoding="utf-8") as f:
         json.dump(spec, f, ensure_ascii=False, indent=1)
         f.write("\n")
@@ -980,7 +980,7 @@ def _synthesize_brand_voice(site_title, site_summary, background, fonts, shapes,
 def _browser_brand_capture(url, shot_path=None, surfaces_dir=None, brand_name="site"):
     """优先使用无头浏览器（Playwright）渲染目标网站并捕获计算样式/SVG/文案/截图。"""
     cap_script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                              "hf_brand_capture.mjs")
+                              "brand_capture.mjs")
     node_bin = shutil.which("node")
     if not node_bin or not os.path.isfile(cap_script):
         return None
@@ -1440,9 +1440,9 @@ def _brand_scan(url, shot_path=None, surfaces_dir=None, brand_name="site"):
 
 def cmd_reference(args):
     """参考视频 → 同节奏 spec 骨架（reference-video 本地弱化版）。"""
-    import hf_reference
+    import reference
     try:
-        spec_path, report = hf_reference.run(
+        spec_path, report = reference.run(
             args.video, out=args.out or None, max_scenes=args.max_scenes,
             threshold=args.threshold, min_shot=args.min_shot,
             do_asr=args.asr, name=args.name or None)
@@ -1560,40 +1560,40 @@ def main():
     p.add_argument("--chunks", type=int, default=1)
     p.set_defaults(fn=cmd_render)
 
-    p = sub.add_parser("tts", help="生成旁白（透传 hf_tts.py）")
+    p = sub.add_parser("tts", help="生成旁白（透传 tts.py）")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("hf_tts.py")]
+    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("tts.py")]
                                     + a.args))
 
-    p = sub.add_parser("compose", help="spec → 契约 HTML（透传 hf_compose.py）")
+    p = sub.add_parser("compose", help="spec → 契约 HTML（透传 compose.py）")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("hf_compose.py")]
+    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("compose.py")]
                                     + a.args))
 
-    p = sub.add_parser("validate", help="契约校验（透传 hf_validate.py）")
+    p = sub.add_parser("validate", help="契约校验（透传 validate.py）")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("hf_validate.py")]
+    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("validate.py")]
                                     + a.args))
 
     p = sub.add_parser("studio", help="预览注入 / 本地 Studio 服务（透传）")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("hf_studio.py")]
+    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("studio.py")]
                                     + a.args))
 
     p = sub.add_parser("import",
                        help="素材目录 → spec（自动排时间轴 / ASR 字幕 / 片尾卡）")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("hf_import.py")]
+    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("importer.py")]
                                     + a.args))
 
     p = sub.add_parser("asr", help="语音转写 / SRT 导入为分段字幕（透传）")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("hf_asr.py")]
+    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("asr.py")]
                                     + a.args))
 
     p = sub.add_parser("agent", help="自然语言指令 → spec 变更（自检 / 透传）")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("hf_agent.py")]
+    p.set_defaults(fn=lambda a: run([sys.executable, py_tool("agent.py")]
                                     + a.args))
 
     p = sub.add_parser("mcp", help="启动 stdio MCP server（供 Claude/Cursor 调用）")
@@ -1638,7 +1638,7 @@ def main():
     p.add_argument("--min-shot", type=float, default=0.6,
                    help="最短镜头秒数（默认 0.6）")
     p.add_argument("--asr", action="store_true",
-                   help="用 hf_asr 把参考音频转成全局字幕段")
+                   help="用 asr 把参考音频转成全局字幕段")
     p.add_argument("--name", default="", help="合成 id")
     p.set_defaults(fn=cmd_reference)
     p = sub.add_parser("brand", help="品牌套件：save/list/show/apply/scan/default")

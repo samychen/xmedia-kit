@@ -6,7 +6,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/usr/local/bin/python3</string>
-    <string>/Users/samychen/Develop/avbase/tools/hf_studio.py</string>
+    <string>/Users/samychen/Develop/avbase/tools/studio.py</string>
     <string>--serve</string>
     <string>--home</string>
     <string>--port</string>

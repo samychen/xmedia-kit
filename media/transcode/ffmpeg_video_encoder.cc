@@ -152,9 +152,9 @@ bool FFmpegVideoEncoder::Initialize(const Params& params) {
   //  * Anything else takes the first format its descriptor advertises that
   //    swscale can produce (prores_ks lists yuv422p10le first -- the ProRes
   //    delivery convention).
-  // VP9 alpha（HyperFrames alpha_mode=1 对齐）：libvpx 把 alpha 编进同一
+  // VP9 alpha（alpha_mode=1）：libvpx 把 alpha 编进同一
   // 条 VP9 流。开关 = options["alpha_mode"]="1"——这既是 libvpx 自己的
-  // 选项名（原样到 avcodec_open2），也是 HyperFrames 的语义；仅 libvpx-vp9
+  // 选项名（原样到 avcodec_open2），也是 本管线的语义；仅 libvpx-vp9
   // 且编码器声明 yuva420p 才启用。输入必须是带 alpha 的 kARGB：I420 没有
   // alpha 面，sws 到 YUVA420P 的 A 面是未定义字节——透明层会花屏。
   bool is_alpha = false;

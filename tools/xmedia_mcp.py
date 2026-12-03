@@ -6,7 +6,7 @@
 # 启动（由 MCP 客户端托管，不要手动前台跑）：
 #   python3 tools/xmedia_mcp.py --studio-url http://127.0.0.1:8120
 #
-# 配置片段见 docs/HF_COMPOSE.md「MCP server」章节。stdout 严格只输出
+# 配置片段见 docs/COMPOSE.md「MCP server」章节。stdout 严格只输出
 # JSON-RPC 行，所有日志走 stderr（MCP 客户端对 stdout 格式敏感）。
 #
 # 依赖：仅 Python 标准库；state/recompose/tts/bake/agent 需要 8120 Studio
@@ -100,7 +100,7 @@ TOOL_DEFS = [
          "spec": {"type": "object"}, "out": {"type": "string"}},
          "required": ["spec"]}},
     {"name": "xmedia_validate",
-     "description": "校验 spec 能否通过 hf_compose + hf_validate（Agent 写 spec 的硬门）",
+     "description": "校验 spec 能否通过 compose + validate（Agent 写 spec 的硬门）",
      "inputSchema": {"type": "object", "properties": {
          "spec": {"type": "object"}}, "required": ["spec"]}},
     {"name": "xmedia_help",
@@ -126,10 +126,10 @@ def call_tool(name, args, studio_url):
         return http_json(studio_url, "/api/agent", "POST",
                          {"message": args["message"]})
     if name == "xmedia_import":
-        import hf_import
+        import importer
         out = os.path.abspath(os.path.expanduser(args["out"])) if args.get("out") else ""
         spec_dir = os.path.dirname(out) if out else os.path.expanduser(args["dir"])
-        spec, notes = hf_import.build_spec(
+        spec, notes = importer.build_spec(
             os.path.expanduser(args["dir"]), spec_dir,
             fmt=args.get("format") or "16:9", asr=bool(args.get("asr")),
             captions_file=args.get("captions") or "",
@@ -142,21 +142,21 @@ def call_tool(name, args, studio_url):
             result["out"] = out
         return result
     if name == "xmedia_asr":
-        import hf_asr
-        return hf_asr.transcribe(
+        import asr
+        return asr.transcribe(
             os.path.expanduser(args["media"]),
             provider=args.get("provider") or "auto",
             srt_path=args.get("srt") or None)
     if name == "xmedia_compose":
-        import hf_compose
-        import hf_validate
+        import compose
+        import validate
         spec = args["spec"]
         raw_out = args.get("out") or ""
         out = os.path.abspath(os.path.expanduser(raw_out)) if raw_out else ""
-        hf_compose._spec_dir = os.path.dirname(out) or os.getcwd()
-        hf_compose._gsap_src = hf_compose._load_gsap()
-        html = hf_compose.compose(spec)
-        findings, errors, warnings, infos = hf_validate.validate(html)
+        compose._spec_dir = os.path.dirname(out) or os.getcwd()
+        compose._gsap_src = compose._load_gsap()
+        html = compose.compose(spec)
+        findings, errors, warnings, infos = validate.validate(html)
         result = {"ok": errors == 0, "errors": errors, "bytes": len(html),
                   "findings": [{"level": lv, "message": msg}
                                for lv, msg in findings]}
@@ -168,22 +168,22 @@ def call_tool(name, args, studio_url):
             result["html_head"] = html[:400]
         return result
     if name == "xmedia_validate":
-        import hf_compose
-        import hf_validate
-        import hf_agent
+        import compose
+        import validate
+        import agent
         spec = args["spec"]
-        hf_agent.validate_spec(spec)
+        agent.validate_spec(spec)
         with tempfile.TemporaryDirectory(prefix="xmedia_mcp_") as tmp:
-            hf_compose._spec_dir = tmp
-            hf_compose._gsap_src = hf_compose._load_gsap()
-            html = hf_compose.compose(spec)
-            findings, errors, warnings, infos = hf_validate.validate(html)
+            compose._spec_dir = tmp
+            compose._gsap_src = compose._load_gsap()
+            html = compose.compose(spec)
+            findings, errors, warnings, infos = validate.validate(html)
             return {"ok": errors == 0, "errors": errors,
                     "findings": [{"level": lv, "message": msg}
                                  for lv, msg in findings]}
     if name == "xmedia_help":
         return {
-            "pipeline": "spec JSON → hf_tts → hf_compose → hf_validate → "
+            "pipeline": "spec JSON → tts → compose → validate → "
                         "Studio 预览 → html_bake → MP4",
             "spec": {
                 "schema_version": "1.0",
@@ -195,7 +195,7 @@ def call_tool(name, args, studio_url):
                 "sfx": "{enabled}", "transitions": "{type, duration}"},
             "scene_types": ["title", "text", "outro", "quote", "list",
                             "stats", "comparison", "自定义模板名"],
-            "docs": "docs/HF_COMPOSE.md",
+            "docs": "docs/COMPOSE.md",
             "skill": ".agents/skills/xmedia-ai-video/SKILL.md",
         }
     raise RuntimeError(f"未知 tool：{name}")

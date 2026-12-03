@@ -3,8 +3,7 @@ name: launch
 description: "从一句话/产品 URL/粘贴文案产出产品发布/宣传视频——SaaS 推广、功能发布、产品演示、公司启动。用户想推广/发布/展示产品时用；商业 URL 的默认。网站 tour 也归这里。产出 = spec 骨架 + 分镜审阅 + 导出 MP4。 [产品发布, launch, promo, 宣传片]"
 ---
 
-**出处**：结构对齐 heygen-com/hyperframes 的 `product-launch-video`
-skill（Apache 2.0，`vendor/product-launch-video/SKILL.md`）——Step 0-6
+**方法论**：`product-launch-video` skill（Apache 2.0，`vendor/product-launch-video/SKILL.md`）——Step 0-6
 的顺序、gate 思想与 options-not-questions 沿用；执行细节全部替换为
 本仓库的确定性管线（spec → 契约页 → html_bake），不是 agent 逐帧
 自由创作。
@@ -61,7 +60,7 @@ Order: brief（stop 0）→ capture → design → storyboard（stop 3 审批）
 
 ## 6. Build（契约页）
 
-- `xmedia.py compose <spec> -o contract.html`——hf_validate 0 errors
+- `xmedia.py compose <spec> -o contract.html`——validate 0 errors
   是硬门。
 - Gate：compose exit 0 且 0 errors。
 
@@ -78,7 +77,7 @@ data-duration 窗口）。实测产出：镂空描边字/反转强调拍/左对�
 ## 7. Gate → look → reply
 
 - **gate 脚本**：`python3 skills/launch/scripts/gate.py <项目目录>`——
-  hf_validate 0 errors + storyboard 完整性 + 无占位残留 + 音轨存在
+  validate 0 errors + storyboard 完整性 + 无占位残留 + 音轨存在
   （或显式静音）。FAIL 行格式对齐 HF：`FAIL <rule>: <what and where>`。
 - **look**：`/api/sb-frames`（或 `xmedia.py render` 抽帧）自己看每镜
   真实帧——占位文字/黑块/溢出都要在回复里指出。

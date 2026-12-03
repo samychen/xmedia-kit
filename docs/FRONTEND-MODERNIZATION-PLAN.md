@@ -16,7 +16,7 @@
   16 个功能域、约 120 个顶层函数全部内联，改动回归风险随体积超线性增长。
 - 前端此前零测试、零类型、零 lint；同仓库 C++ 侧已有完备门禁
   （`gate_local.sh`），质量标准不对称。
-- /api 契约（14 个端点）只存在于 `hf_studio.py` 的分支里，前后端无共享
+- /api 契约（14 个端点）只存在于 `studio.py` 的分支里，前后端无共享
   schema，无自动护栏。
 - 项目锁定 CEF 156（Chromium 2026 年代版本），平台新特性基本全量可用。
 
@@ -35,7 +35,7 @@
 
 - 源码：`tools/web/src/`（styles 每面板一文件 + JS 域分片 + schemas +
   index.html 模板）；**产物路径不变**（`tools/studio_ui.html`，npm `files`
-  与 `hf_studio.py` 磁盘读取均不感知构建）。
+  与 `studio.py` 磁盘读取均不感知构建）。
 - 产物形态：单文件自包含（JS/CSS 内联、离线可用）——npm 分发与
   CEF/系统浏览器双运行时的硬约束。
 
@@ -133,7 +133,7 @@ M1–M4 全部与 M5/M6/M7 核心已落地，落地时的决策偏差与逐条�
 - **store**：32 个跨分片写（rebind）标量收进单一对象 S + globalThis
   访问器桥——分片业务代码零改写；两个引用环的 var 交叉写全部解环。
 - **门禁接线**：`gate_local.sh` 新增 `web` job（进 DEFAULT 集合）；
-  CI `web` job = hermetic gate + 真实链路 e2e（hf_studio --serve +
+  CI `web` job = hermetic gate + 真实链路 e2e（studio --serve +
   gallery 契约 + Playwright Chromium）。
 - **契约**：`src/schemas/{spec,state}.schema.json` 从服务端代码提取
   （期间发现并记录 `agent.cli` 实为 `string|null`）；zod 契约测试与

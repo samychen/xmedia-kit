@@ -5,7 +5,7 @@
 #ifndef XMEDIA_MEDIA_BASE_HTML_ELEMENT_META_H_
 #define XMEDIA_MEDIA_BASE_HTML_ELEMENT_META_H_
 
-// HTML 元素级合成元数据（HyperFrames 语法对齐）：合成图 = HTML 文档，元素
+// HTML 元素级合成元数据（契约语法）：合成图 = HTML 文档，元素
 // 用 data 属性声明时序与层级：
 //   <div data-start="1000" data-duration="2000" data-z="30">…</div>
 //   （单位毫秒，整数；data-z 对齐 CSS z-index 语义，可为负）
@@ -42,7 +42,7 @@ struct HtmlElementRect {
   int64_t duration_ms = 0;
   bool has_z = false;
   int z = 0;
-  // HyperFrames 原版词汇（2026-11 契约对齐）：仅采集/导出，合成语义按
+  // 契约词汇（2026-11）：仅采集/导出，合成语义按
   // 需接入（页内 runtime 已驱动媒体同步/可见性）。
   bool has_end = false;
   int64_t end_ms = 0;         // data-end（显式派生终点）
@@ -130,7 +130,7 @@ struct HtmlElementMetaEntry {
   double opacity = 1.0;
   bool has_clip = false;
   float clip_x = 0.f, clip_y = 0.f, clip_w = 0.f, clip_h = 0.f;
-  // HyperFrames 原版词汇（同 HtmlElementRect，粘滞语义同 has_z）。
+  // 契约词汇（同 HtmlElementRect，粘滞语义同 has_z）。
   bool has_end = false;
   int64_t end_ms = 0;
   bool has_track_index = false;
@@ -196,7 +196,7 @@ struct HtmlElementMetaReport {
   std::vector<HtmlElementMetaEntry> entries;  // 首次出现序
 };
 
-// 元素生效窗（HyperFrames 语义）：[start, start+duration)。
+// 元素生效窗（契约语义）：[start, start+duration)。
 // 调用方需 start/duration 均已知（has_start && has_duration）。
 void HtmlElementWindowMs(int64_t start_ms, int64_t duration_ms,
                          int64_t* out_begin, int64_t* out_end);

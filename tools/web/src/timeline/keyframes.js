@@ -1,11 +1,11 @@
-/* 关键帧编辑器（HyperFrames 同款数据契约）。
+/* 关键帧编辑器（GSAP 数据契约）。
  *
  * 数据源是 spec.scenes[i].keyframes：{percentage, properties, ease?}[]，
  * 与 HF 的 GsapPercentageKeyframe 同形。本模块只改 spec JSON 并触发
  * recompose()——渲染仍走 xmedia-kit 原有 compose → bake 管线。
  *
  * 之所以是独立模块而不是 inspector.js 的分片：studio_ui.html 是确定性
- * 构建产物，分片行号受 build-order.json 约束；独立模块经 hf_studio 的
+ * 构建产物，分片行号受 build-order.json 约束；独立模块经 studio 的
  * </body> 注入点加载，不改产物、不破坏 freshness 校验。
  */
 
@@ -160,7 +160,7 @@ function kfRender() {
   }).join("");
   host.innerHTML =
     '<div class="kf-head"><span class="kf-title">关键帧</span>' +
-      '<span class="kf-sub">与 HyperFrames 同款契约 · 逐 seek 确定性</span></div>' +
+      '<span class="kf-sub">GSAP 契约 · 逐 seek 确定性</span></div>' +
     '<div class="kf-curve"><svg viewBox="0 0 220 64" preserveAspectRatio="none">' +
       '<path class="kf-grid" d="M6,6 H214 M6,58 H214"/>' +
       '<path class="kf-line" d="' + kfEasePath(easeEach, 220, 64) + '"/>' +

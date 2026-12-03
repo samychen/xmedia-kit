@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xmedia-kit.local/schemas/spec.schema.json",
   "title": "xmedia spec",
-  "description": "从 tools/hf_compose.py 的 spec 校验逻辑提取（2026-11-17）。hf_compose.py/hf_validate.py 始终是运行时权威：本 schema 只固化「error 级」约束（schema_version、scenes 非空、场景类型必须在 SUPPORTED_TYPES 或自定义模板内），其余字段（动画名、format 预设、时长拟合）在运行时是回落/拟合而非报错，故以 x-* 注记表达，不作为拒绝条件。未知场景类型会 raise，但自定义模板（templates/<name>.json）会动态扩展合法类型，因此 type 保持 string 而非 enum。",
+  "description": "从 tools/compose.py 的 spec 校验逻辑提取（2026-11-17）。compose.py/validate.py 始终是运行时权威：本 schema 只固化「error 级」约束（schema_version、scenes 非空、场景类型必须在 SUPPORTED_TYPES 或自定义模板内），其余字段（动画名、format 预设、时长拟合）在运行时是回落/拟合而非报错，故以 x-* 注记表达，不作为拒绝条件。未知场景类型会 raise，但自定义模板（templates/<name>.json）会动态扩展合法类型，因此 type 保持 string 而非 enum。",
   "type": "object",
   "properties": {
     "schema_version": {
       "const": "1.0",
-      "description": "SUPPORTED_SCHEMA（hf_compose.py:50）。不匹配直接 ValueError 拒绝。"
+      "description": "SUPPORTED_SCHEMA（compose.py:50）。不匹配直接 ValueError 拒绝。"
     },
     "composition": {
       "type": "object",
@@ -81,7 +81,7 @@
           },
           "keyframes": {
             "type": "array",
-            "description": "场景入场的关键帧序列（HyperFrames GsapPercentageKeyframe 同形）。缺省时不生成关键帧，沿用 animation 预设——旧 spec 产物逐字节不变。percentage 为 tween 内的 0..100，properties 为 GSAP 属性名→数值，ease 为该段到达此帧时的缓动。",
+            "description": "场景入场的关键帧序列（GSAP 百分比关键帧同形）。缺省时不生成关键帧，沿用 animation 预设——旧 spec 产物逐字节不变。percentage 为 tween 内的 0..100，properties 为 GSAP 属性名→数值，ease 为该段到达此帧时的缓动。",
             "items": {
               "type": "object",
               "required": ["percentage", "properties"],
@@ -148,7 +148,7 @@
     },
     "captions": {
       "type": "object",
-      "description": "全局字幕轨：segments 为全时间轴绝对秒（hf_asr.py 的 captions.json 可直接填入）。",
+      "description": "全局字幕轨：segments 为全时间轴绝对秒（asr.py 的 captions.json 可直接填入）。",
       "properties": {
         "enabled": { "type": "boolean", "default": true },
         "segments": {

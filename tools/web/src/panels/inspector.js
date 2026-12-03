@@ -27,7 +27,7 @@ export function renderInspector() {
   $("insp-dur").value = (locked ? metaDur : (sc.duration || metaDur)).toFixed(2);
   $("insp-dur").disabled = locked;
   $("insp-lock").textContent = locked ? "时长随旁白拟合，已锁定" : "";
-  // 未显式写字段时回填 hf_compose 的默认值，避免色块显示成误导性的黑色。
+  // 未显式写字段时回填 compose 的默认值，避免色块显示成误导性的黑色。
   $("insp-bg").value = /^#[0-9a-fA-F]{6}$/.test(sc.bg || "") ?
       sc.bg : "#000000";
   $("insp-color").value = /^#[0-9a-fA-F]{6}$/.test(sc.text_color || "") ?
@@ -115,7 +115,7 @@ export function applyInspector() {
   if (tr && tr !== "none") {
     // 转场要靠进入侧入场动画让位：animation 还是硬切的 none 时，新场景
     // 瞬间盖满，前一场景的出场动画全被遮住（看回来还是硬切）。
-    // 窗宽由 hf_compose 决定（全局 transitions.duration 为 0 时，显式声明
+    // 窗宽由 compose 决定（全局 transitions.duration 为 0 时，显式声明
     // 的转场按 0.5s 处理），所以这里不用改 spec 的全局段。
     if (sc.animation === "none") {
       sc.animation = "fade_in";

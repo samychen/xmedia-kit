@@ -1,7 +1,7 @@
 {
   "name": "code-editorial",
   "description": "暖纸工程出版风：暖米纸底色 + 炭黑文字 + 橙红工程标牌，适合架构拆解/技术发布/播客",
-  "source": "灵感源自 HyperFrames Editorial Technical 美学方向（本地确定性重制）",
+  "source": "灵感源自 Editorial Technical 美学方向（本地确定性重制）",
   "colors": {
     "bg_primary": "#F5F2EB",
     "bg_secondary": "#EAE4D8",

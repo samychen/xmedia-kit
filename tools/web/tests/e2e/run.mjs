@@ -2,7 +2,7 @@
 /* Studio UI 端到端基线回归（Playwright）。
  *
  * 用法：先起服务，再跑本脚本——
- *   python3 tools/hf_studio.py <contract.html> --serve --spec <spec.json> --port 8121
+ *   python3 tools/studio.py <contract.html> --serve --spec <spec.json> --port 8121
  *   cd tools/web && npm run e2e            # BASE_URL 默认 http://127.0.0.1:8121
  *
  * 断言：控制台零 error 级消息 + 关键交互可用（播放推进 / seek / 面板开合）。
@@ -27,7 +27,7 @@ const fail = (msg) => { console.error(`  FAIL[${step}] ${msg}`); process.exitCod
 
 const HOME_URL = process.env.HOME_URL || "";
 
-/* Home 阶段（HF Studio app Home：项目管理 → 一句话建片 → 编辑页）。
+/* Home 阶段（Studio app Home：项目管理 → 一句话建片 → 编辑页）。
  * 需要独立起一个 --serve --home 服务（XMEDIA_STUDIO_PROJECTS 指向临时
  * 目录），HOME_URL 指向它；未设置时跳过本阶段。 */
 async function homePhase(browser) {
@@ -197,11 +197,11 @@ try {
   });
   for (let i = 0; i < 4; i++) await page.click("#tl-zoom-in");
   await page.evaluate(() => { document.querySelector("#tl-scroll").scrollLeft = 0; });
-  await page.locator("#templates-panel .tpl-card", { hasText: "hf-brand-assemble" })
+  await page.locator("#templates-panel .tpl-card", { hasText: "brand-assemble" })
     .locator("button").click();
   await page.waitForFunction(async (count) => {
     const st = await (await fetch("/api/state")).json();
-    return st.spec.scenes.length === count && st.spec.scenes.at(-1)?.type === "hf-brand-assemble";
+    return st.spec.scenes.length === count && st.spec.scenes.at(-1)?.type === "brand-assemble";
   }, beforeTemplateInsert + 1, { timeout: 15000 });
   const selected = await page.waitForFunction((idx) => {
     const clip = document.querySelector(`.tl-lane .clip.scene[data-idx="${idx}"]`);

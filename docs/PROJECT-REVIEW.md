@@ -13,7 +13,7 @@
 | 线 | 状态 | 一句话 |
 |---|---|---|
 | **播放器 SDK**（`base`/`media`/`player`/`platform`/`render`） | 稳定，外侧收敛 | C++20 Chromium 式分层播放器，1035 个 ctest 目标，本机 CEF 全开构建可用。近两周的改动**几乎全是被 AI 管线往里拽的**（CEF 逐帧采渲染态、`av_hash_hex`、`video_element_source` 迁位），自身路线图（Linux 原生后端、真零拷贝、商业 DRM）没有推进。 |
-| **AI 视频管线**（`tools/hf_*` + `html_bake` + `docs-site`） | 高速迭代，质量门禁落后于功能 | spec JSON → 契约 HTML → CEF 烘焙 → MP4，外加浏览器 Studio（NLE 时间轴/切割/转场/导入/ASR/Ask AI/MCP）。**11-14 之后 44 个文件、+8,884/−624 行改动里，6,631 行落在 `tools/`，1,052 行是它的测试，1,414 行是文档**——播放器侧只被动到 333 行（抽 SHA256 助手、补渲染态字段）。 |
+| **AI 视频管线**（`tools/compose.py` 等 + `html_bake` + `docs-site`） | 高速迭代，质量门禁落后于功能 | spec JSON → 契约 HTML → CEF 烘焙 → MP4，外加浏览器 Studio（NLE 时间轴/切割/转场/导入/ASR/Ask AI/MCP）。**11-14 之后 44 个文件、+8,884/−624 行改动里，6,631 行落在 `tools/`，1,052 行是它的测试，1,414 行是文档**——播放器侧只被动到 333 行（抽 SHA256 助手、补渲染态字段）。 |
 
 一句话判断：**产品能力跑在门禁前面**。功能面已经能对标 Remotion Studio 的核心
 剪辑闭环，但三处硬伤在拖后腿：**代码规范门禁全域红**（`check_invariants` 10 条
@@ -33,15 +33,15 @@ target 早已被删空）、**分发打包失控**（npm 包 268MB / 解包 944M
   实现                              80,743 行
   测试 + 基准                        37,346 行   → 测试:实现 ≈ 0.46
 AI 管线 Python 核心                     4,824 行 / 9 个脚本
-  ├─ hf_studio.py                    1,792 行（含 603 行预览注入驱动）
-  ├─ hf_compose.py                     784 行
+  ├─ studio.py                    1,792 行（含 603 行预览注入驱动）
+  ├─ compose.py                     784 行
   ├─ xmedia.py（统一 CLI）             617 行
-  ├─ hf_asr.py                         431 行
-  ├─ hf_agent.py                       353 行
+  ├─ asr.py                         431 行
+  ├─ agent.py                       353 行
   ├─ xmedia_mcp.py                     266 行（11 个 MCP tool）
-  ├─ hf_import.py                      252 行
-  ├─ hf_tts.py                         213 行
-  └─ hf_validate.py                    116 行
+  ├─ importer.py                      252 行
+  ├─ tts.py                         213 行
+  └─ validate.py                    116 行
 AI 管线前端                             3,462 行
   ├─ studio_ui.html                  2,746 行（Studio 单文件 UI）
   └─ docs_landing.html                 716 行（文档站模板）
@@ -101,7 +101,7 @@ apps               358     1 文件（Qt 宿主 main）
 2. **接缝继承动画**：切完的后段继承原 `animation`/`transition`，同一画面再淡入
    一次 → 「转场没反应」，且继承转场会吃掉 0.5s 总时长。`splitSceneData`
    现在固定把后段写成 `transition:"none"` + `animation:"none"`。
-3. **预览无声**：`hf_compose` 发的 `<video>` 带 `muted`（画面走原生层），而
+3. **预览无声**：`compose` 发的 `<video>` 带 `muted`（画面走原生层），而
    `parse_audio_tracks()` 只扫 `<audio>` → 导入实拍素材的工程预览完全静音，
    导出却有声。现在 `<video>` 也进预览混音，按 `data-media-start` 做输入侧
    `-ss`、`data-duration` 做 `atrim`，音画同源。
@@ -194,11 +194,11 @@ $ grep -c fuzz tests/CMakeLists.txt
 顺带解释了 3.1 里的两条 C25：检查器发现 fuzz 源「没有 target 编译」，而这正是
 fuzz 块被删的直接后果。
 
-### 3.3 ⚠️ `hf_studio_smoke` 在干净树必失败（CI 上就是干净树）
+### 3.3 ⚠️ `studio_smoke` 在干净树必失败（CI 上就是干净树）
 
 ```bash
 $ git archive HEAD | tar -x -C /tmp/xm_clean && cd /tmp/xm_clean
-$ python3 tests/unit/hf_studio_smoke.py
+$ python3 tests/unit/studio_smoke.py
 urllib.error.HTTPError: HTTP Error 400: Bad Request
 ```
 
@@ -208,22 +208,22 @@ urllib.error.HTTPError: HTTP Error 400: Bad Request
 {"error": "[Errno 2] No such file or directory: '/private/tmp/xm_clean/build/bin/html_bake.app/Contents/MacOS/html_bake'"}
 ```
 
-原因：测试末尾有一段**无条件**的 `/api/bake` 闭环（`hf_studio_smoke.py:387`），
-而 `hf_studio._start_bake()`（`tools/hf_studio.py:1169`）把烘焙二进制路径硬编码为
+原因：测试末尾有一段**无条件**的 `/api/bake` 闭环（`studio_smoke.py:387`），
+而 `studio._start_bake()`（`tools/studio.py:1169`）把烘焙二进制路径硬编码为
 `ROOT_DIR/build/bin/html_bake.app/...`，**没有 `isfile` 守卫、没有 `bake_bin()`
 探测、没有跳过分支**。干净 clone 首次构建后二进制在 `build/<preset>/bin/`，
 不在 `build/bin/`，于是失败。
 
 这个测试**被 CI 的 `tool-smokes` job 直接调用**（`ci.yml:994`），而该 job
-连 `cmake` 都不跑 —— 它装完 ffmpeg 就直接 `python3 tests/unit/hf_studio_smoke.py`
-（同 job 里 `hf_tts_smoke` / `gallery_smoke` / schema 门都是纯 Python，不需要构建，
+连 `cmake` 都不跑 —— 它装完 ffmpeg 就直接 `python3 tests/unit/studio_smoke.py`
+（同 job 里 `tts_smoke` / `gallery_smoke` / schema 门都是纯 Python，不需要构建，
 所以「不构建」对那三个是对的，对这个是致命的）。该 job 从 `5c15fcd`（11-14 引入
 `/api/bake` 断言）起就该是红的。
 
 同一根因还影响三处：
 
-- `tests/unit/hf_split_scene_smoke.py:44` — `assert bake, "html_bake 未构建"` 硬失败
-- `tests/unit/hf_video_scene_smoke.py` — 通过 `xmedia render` 间接触发
+- `tests/unit/split_scene_smoke.py:44` — `assert bake, "html_bake 未构建"` 硬失败
+- `tests/unit/video_scene_smoke.py` — 通过 `xmedia render` 间接触发
 - `tests/unit/xmedia_cli_smoke.py:22` — `doctor` 要求 **全 PASS**，而干净树
   `html_bake 已构建` 一项必然 ✗ → `xmedia doctor: 7/8 PASS` → 断言失败
 
@@ -240,7 +240,7 @@ urllib.error.HTTPError: HTTP Error 400: Bad Request
 ```
 
 再外层 `:224` 是 `if(XMEDIA_HAS_CEF)`。也就是说：**CEF 关掉时 `html_bake`
-目标根本不存在，但 `hf_video_scene_smoke` / `hf_split_scene_smoke` /
+目标根本不存在，但 `video_scene_smoke` / `split_scene_smoke` /
 `xmedia_cli_smoke` 三个依赖烘焙的测试仍然会注册。**
 
 实测（新建一个 `-DXMEDIA_ENABLE_CEF=OFF` 的构建树）：
@@ -248,16 +248,16 @@ urllib.error.HTTPError: HTTP Error 400: Bad Request
 ```bash
 $ cmake -S . -B /tmp/xm_cefoff -DXMEDIA_ENABLE_FFMPEG=ON \
         -DXMEDIA_BUILD_TESTS=ON -DXMEDIA_ENABLE_CEF=OFF
-$ cd /tmp/xm_cefoff && ctest -N | grep -E "hf_video_scene|hf_split_scene|xmedia_cli"
-  Test #10: hf_video_scene_smoke
-  Test #11: hf_split_scene_smoke
+$ cd /tmp/xm_cefoff && ctest -N | grep -E "video_scene|split_scene|xmedia_cli"
+  Test #10: video_scene_smoke
+  Test #11: split_scene_smoke
   Test #12: xmedia_cli_smoke
 ```
 
 三条都注册了，而这个构建树里 `ninja -t targets | grep html_bake` 返回 0。
 
 **一个必须说清的实验细节**：在这个 CEF-off 树里直接跑
-`ctest -R hf_video_scene_smoke` 居然是 **PASS** 的（11.3s）。原因是测试脚本用
+`ctest -R video_scene_smoke` 居然是 **PASS** 的（11.3s）。原因是测试脚本用
 `os.path.dirname(os.path.dirname(os.path.dirname(__file__)))` 推出 ROOT，
 而这个 `__file__` 是 **`CMAKE_SOURCE_DIR` 下的源码**，不是构建目录。于是
 `bake_bin()` 找到的是 `/Users/samychen/Develop/avbase/build/bin/html_bake.app`
@@ -274,7 +274,7 @@ CEF（`CMakePresets.json` 里 **0 处** `XMEDIA_ENABLE_CEF`），所以这就是
 ```bash
 $ python3 tests/unit/gallery_smoke.py
 AssertionError: event-invite.html_elements.json 步骤失败：
-hf_compose: spec.scenes 不能为空
+compose: spec.scenes 不能为空
 ```
 
 `gallery_smoke.py:11` 用 `glob.glob("gallery/*.json")` 取 spec，但 `gallery/`
@@ -310,8 +310,8 @@ git 干净），但 **npm 的 `files` 白名单不看 `.gitignore`**。
 
 | 能力 | 状态 | 证据 |
 |---|---|---|
-| spec → 契约 HTML | ✅ | `hf_compose.py` 784 行，7 内置场景类型 + 自定义模板热加载 |
-| 契约校验（硬门） | ✅ | `hf_validate.py`，0 errors 才放行 |
+| spec → 契约 HTML | ✅ | `compose.py` 784 行，7 内置场景类型 + 自定义模板热加载 |
+| 契约校验（硬门） | ✅ | `validate.py`，0 errors 才放行 |
 | TTS 旁白 | ✅ | `say` 离线 / HTTP provider，幂等复用 |
 | 确定性烘焙 | ✅ | `html_bake` VT bake 时钟（`--clock seek`），帧可复现 |
 | 多轨混音 | ✅ | 旁白 + BGM + SFX + **视频原声**，`AudioConverter` 统一重采样 |
@@ -361,15 +361,15 @@ git 干净），但 **npm 的 `files` 白名单不看 `.gitignore`**。
 | README §8.1 CI job | 16 个 | **23 个** | +7 |
 | README §8.1 `.clang-tidy` `.editorconfig` | ⬜「不存在」 | **都存在**（167 / 40 行） | 反向过期 |
 | README 引用链接 | — | `docs/LEARNING-media.md` **不存在** | 死链 |
-| `docs/TOOLS.md` | 更新 2026-10-23，44 个受控文件 | **58 个**；`hf_*`/`xmedia*` 一个都没提 | 整条 AI 线缺文档 |
+| `docs/TOOLS.md` | 更新 2026-10-23，44 个受控文件 | **58 个**；AI 管线脚本/`xmedia*` 一个都没提 | 整条 AI 线缺文档 |
 | `docs/EXAMPLES.md` | 15 文件 / 11 目标 | 未提 `html_bake`（AI 管线核心渲染器） | 缺一项 |
 | `docs/PROGRESS.md` | M12「✅ 约 3800 行」 | 目录不存在，开关是 `FATAL_ERROR` | 假绿 |
 | `docs/PROGRESS.md` 最后更新 | 2026-10-31 | 该文件最后一次改动是 `2fbb004`，之后 **90 个提交**没回填 | 15 天滞后 |
 | `docs/01` 链接 | `09-Linux平台实现方案.md` | 已移入 `archive/`，未改写 | 死链 |
 
 **最严重的一条**：`docs/TOOLS.md` 是「`tools/` 逐文件说明」，而 AI 管线的
-9 个脚本（`hf_*` / `xmedia*`）**一个都没进去**。这是当前最活跃的代码，却没有
-逐文件文档。`docs/HF_COMPOSE.md`（674 行）承担了这个角色，但它是「怎么用」，
+9 个脚本（`compose.py` 等 / `xmedia*`）**一个都没进去**。这是当前最活跃的代码，却没有
+逐文件文档。`docs/COMPOSE.md`（674 行）承担了这个角色，但它是「怎么用」，
 不是「这些脚本各是什么、该挑哪个、红了该信几分」——TOOLS.md 的定位。
 
 ---
@@ -390,11 +390,11 @@ git 干净），但 **npm 的 `files` 白名单不看 `.gitignore`**。
    **不修这个，CI 8 个 job 永远红，所有其它 verdict 都不可信。**
 2. **恢复 fuzz targets**。把 `99852eb` 删掉的整块加回 `tests/CMakeLists.txt`
    （`git show e7a3f66:tests/CMakeLists.txt` 里有原文）。这同时解掉两条 C25。
-3. **`hf_studio._start_bake` 加 `bake_bin()` 探测 + 明确报错**，把硬编码的
+3. **`studio._start_bake` 加 `bake_bin()` 探测 + 明确报错**，把硬编码的
    `build/bin/html_bake.app` 换成复用 `xmedia.bake_bin()`。再给
-   `hf_studio_smoke` / `hf_split_scene_smoke` / `xmedia_cli_smoke` 三处加
+   `studio_smoke` / `split_scene_smoke` / `xmedia_cli_smoke` 三处加
    「无烘焙二进制 → skip 并明确打印」分支，而不是硬 assert。
-4. **CEF 守卫**：把 `hf_video_scene` / `hf_split_scene` / `xmedia_cli`
+4. **CEF 守卫**：把 `video_scene` / `split_scene` / `xmedia_cli`
    三个注册挪进 `if(TARGET html_bake)`，与 `html_bake_smoke` 同款。
 
 ### P1 — 分发与文档
@@ -413,9 +413,9 @@ git 干净），但 **npm 的 `files` 白名单不看 `.gitignore`**。
 9. **`html_bake.cc` 拆分**是唯一一个「既能解 C1 又能改善可维护性」的重构点。
    它现在 1,120 行承载：VT 时钟、CEF 生命周期、元素合成、视频层、音频规划、
    编码封装。视频原生层（本轮新增的 opacity/clip）是最干净的一条缝。
-10. **AI 管线进 CI**：`hf_ai_smoke`（4.0s）、`gallery_smoke`（<1s）都很快，却
-   只在 ctest 里。Python 冒烟共 7 个（`hf_tts` / `hf_studio` / `hf_ai` /
-   `hf_video_scene` / `hf_split_scene` / `xmedia_cli` / `gallery`），
+10. **AI 管线进 CI**：`ai_smoke`（4.0s）、`gallery_smoke`（<1s）都很快，却
+   只在 ctest 里。Python 冒烟共 7 个（`tts` / `studio` / `ai` /
+   `video_scene` / `split_scene` / `xmedia_cli` / `gallery`），
    `tool-smokes` 应该跑全部，而不只 3 个——并且要先 `cmake --build` 出
    `html_bake`，否则第 5/6 条会立刻红。
 11. **Studio 的波形是哈希生成的假波形**（`waveSVG(hashSeed(a.src))`），缩略图
@@ -433,8 +433,8 @@ git 干净），但 **npm 的 `files` 白名单不看 `.gitignore`**。
 
 **工程上**：这条高速线是**在没有门禁保护的情况下长出来的**。代码规范检查
 全域红、fuzz job 已死、一半 AI 冒烟没进 CI、进了 CI 的那个在干净树上必失败、
-npm 包 268MB。功能测试本身的断言质量其实很高（`hf_split_scene_smoke` 真的
-逐帧比对切割前后两段的画面与音轨；`hf_ai_smoke` 真的跑 MCP stdio 与 HTTP 闭环）
+npm 包 268MB。功能测试本身的断言质量其实很高（`split_scene_smoke` 真的
+逐帧比对切割前后两段的画面与音轨；`ai_smoke` 真的跑 MCP stdio 与 HTTP 闭环）
 ——问题在于**它们默认跑在一个有状态的工作目录里**，一旦换到干净环境就散架。
 
 **下一步最该做的**：不是加功能，是把「本机能过」变成「干净树能过」。
@@ -453,12 +453,12 @@ P0 四条都不改产品行为，只是让验证重新可信。
 | 2 | 门禁曾是绿的 | `git archive b2fb73b \| tar -x -C /tmp/w && cd /tmp/w && python3 tools/check_invariants.py --root .` | `all rules pass (540 files)` |
 | 3 | fuzz target 已消失 | `grep -c fuzz tests/CMakeLists.txt` | `0` |
 | 4 | `fuzz-smoke` job 仍引用已删目标 | `grep -c "xmedia_fuzz_demuxer" .github/workflows/ci.yml` | `4`（构建与运行命令都在，目标却不存在） |
-| 5 | 干净树 `hf_studio_smoke` 失败 | `git archive HEAD \| tar -x -C /tmp/c && cd /tmp/c && python3 tests/unit/hf_studio_smoke.py` | `HTTPError: 400`，body 指向缺失的 `build/bin/html_bake` |
+| 5 | 干净树 `studio_smoke` 失败 | `git archive HEAD \| tar -x -C /tmp/c && cd /tmp/c && python3 tests/unit/studio_smoke.py` | `HTTPError: 400`，body 指向缺失的 `build/bin/html_bake` |
 | 6 | 干净树 `xmedia_cli_smoke` 失败 | 同上目录 `python3 tests/unit/xmedia_cli_smoke.py` | `doctor: 7/8 PASS` → 断言失败 |
-| 7 | CEF 关闭时仍注册三个烘焙测试 | `cmake -S . -B /tmp/cf -DXMEDIA_ENABLE_FFMPEG=ON -DXMEDIA_BUILD_TESTS=ON -DXMEDIA_ENABLE_CEF=OFF && cd /tmp/cf && ctest -N \| grep -E "hf_\|xmedia_cli"` | 5 个 hf_* 加 `xmedia_cli_smoke` 全部列出；同树 `ninja -t targets all \| grep -c html_bake` = `0` |
+| 7 | CEF 关闭时仍注册三个烘焙测试 | `cmake -S . -B /tmp/cf -DXMEDIA_ENABLE_FFMPEG=ON -DXMEDIA_BUILD_TESTS=ON -DXMEDIA_ENABLE_CEF=OFF && cd /tmp/cf && ctest -N \| grep -E "smoke\|xmedia_cli"` | 5 个管线 smoke 加 `xmedia_cli_smoke` 全部列出；同树 `ninja -t targets all \| grep -c html_bake` = `0` |
 | 8 | `gallery_smoke` 被产物污染 | `python3 tests/unit/gallery_smoke.py`（本机 `gallery/` 已有 `.html_elements.json` / `.narrated.json`；干净树里跑过一次 `xmedia render` 也会出现） | `event-invite.html_elements.json ... spec.scenes 不能为空` |
 | 9 | npm 包 268MB | `npm pack --dry-run \| grep -E "package size\|total files"` | `268.4 MB` / `40174` |
-| 10 | 本机功能测试全绿 | `ctest --test-dir build -R 'hf_ai_smoke\|hf_studio_smoke\|hf_tts_smoke\|hf_video_scene_smoke\|xmedia_cli_smoke' -j1` | 5/5 通过（≈42s） |
+| 10 | 本机功能测试全绿 | `ctest --test-dir build -R 'ai_smoke\|studio_smoke\|tts_smoke\|video_scene_smoke\|xmedia_cli_smoke' -j1` | 5/5 通过（≈42s） |
 | 11 | 缩略图/波形口径 | `grep -n "waveSVG(hashSeed" tools/studio_ui.html` | 波形是哈希生成的示意，非真实峰值 |
 | 12 | Studio 当前未运行 | `curl -s -m 2 -o /dev/null -w "%{http_code}" http://127.0.0.1:8120/` | `000`（无常驻服务） |
 
@@ -528,7 +528,7 @@ Linux clang 有 runtime，两个目标都会构建。
 
 ### 9.3 烘焙二进制探测：硬编码 → 统一探测
 
-`hf_studio._start_bake()` 原来硬编码 `build/bin/html_bake.app/...`。现在复用
+`studio._start_bake()` 原来硬编码 `build/bin/html_bake.app/...`。现在复用
 `xmedia.bake_bin()`，并把它加强为「`build/bin` → `build/<preset>/bin`」两级
 搜索（预设目录按名排序，保证多棵树时结果确定）。找不到时给出可操作报错，
 而不是让用户从 `FileNotFoundError` 里猜。
@@ -539,7 +539,7 @@ Linux clang 有 runtime，两个目标都会构建。
 
 `tests/CMakeLists.txt` 里两个注册块的守卫原来不一致（`if(TARGET html_bake)`
 vs `if(XMEDIA_ENABLE_FFMPEG AND XMEDIA_PYTHON3)`）。现在
-`hf_video_scene` / `hf_split_scene` / `xmedia_cli` 三条挪进
+`video_scene` / `split_scene` / `xmedia_cli` 三条挪进
 `if(TARGET html_bake)`，与 `html_bake_smoke` 同款。
 
 实测：CEF-off 树 `ctest -N` 只剩 3 条纯 Python 测试；CEF-on 树 6 条齐全。
@@ -557,7 +557,7 @@ package size: 316.1 kB   unpacked size: 713.2 kB   total files: 34
 
 （修前：268.4 MB / 944.2 MB / 40,174。)
 
-**顺带修掉一个此前没发现的真缺口**：`hf_compose._load_gsap()` 只认
+**顺带修掉一个此前没发现的真缺口**：`compose._load_gsap()` 只认
 「spec 目录」和 `tests/testdata/gsap.min.js`（源码树路径）。npm 包里没有
 `tests/`，于是 `npx xmedia-kit render` 会**静默生成 `/* gsap not found */`**
 ——产物能出，动画全不跑。现在 `tools/gsap.min.js` 随包分发（BSD，72KB），
@@ -582,8 +582,8 @@ $ grep -c "tl.fromTo" kc.html              # 4
 
 ### 9.7 CI `tool-smokes` 补全
 
-原来只跑 3 条（hf_tts / hf_studio / gallery）。现在 7 条全跑，并加了注释说明
-哪三条在没有 `html_bake` 时会跳过、以及为什么那是有意的。`hf_ai_smoke`
+原来只跑 3 条（tts / studio / gallery）。现在 7 条全跑，并加了注释说明
+哪三条在没有 `html_bake` 时会跳过、以及为什么那是有意的。`ai_smoke`
 （ASR/导入/Agent/MCP/HTTP 闭环，4 秒）此前完全不在 CI 里，现在进了。
 
 ### 9.8 验证矩阵
@@ -592,14 +592,14 @@ $ grep -c "tl.fromTo" kc.html              # 4
 |---|---|
 | `check_invariants` | **0 违规**（666 文件） |
 | C++ 单测（直接跑二进制） | **1,019 条全过**：base 150 · media 469 · media_ffmpeg 147 · media_transcode 61 · player 100 · player_ffmpeg 7 · gl 85 |
-| AI 管线 ctest（CEF 全开，本机） | **9/9**：hf_tts · hf_studio · gallery · hf_ai · hf_video_scene · hf_split_scene · xmedia_cli · html_bake_smoke · cef_html_layer_smoke |
+| AI 管线 ctest（CEF 全开，本机） | **9/9**：tts · studio · gallery · ai · video_scene · split_scene · xmedia_cli · html_bake_smoke · cef_html_layer_smoke |
 | 干净树（无 build）跑 7 条 Python 冒烟 | **7/7 rc=0**，其中 4 条明确 SKIP 并打印原因 |
 | CEF-off 树 `ctest -N` | 只剩 3 条纯 Python，三个烘焙测试不再注册 |
 | fuzz 构建 + 跑 standalone | 85 输入，干净退出 |
 | `npm pack --dry-run` | 316.1 kB / 34 文件（修前 268.4 MB / 40,174） |
 
-**行为等价性**：`hf_split_scene_smoke`（逐帧比对切割前后两段画面与音轨、
-含交叉淡化）与 `hf_video_scene_smoke`（帧推进 + 帧精度 RMS）在拆分后仍通过
+**行为等价性**：`split_scene_smoke`（逐帧比对切割前后两段画面与音轨、
+含交叉淡化）与 `video_scene_smoke`（帧推进 + 帧精度 RMS）在拆分后仍通过
 ——视频层的移植是按函数边界搬运，没有改判定逻辑。
 
 ### 9.9 仍未做（下一轮）
@@ -658,7 +658,7 @@ $ grep -c "tl.fromTo" kc.html              # 4
 声音没有任何关系**。在「专业 NLE」的语境下这是最误导的一处：波形是唯一让人
 一眼看出「这段有没有说话 / 在哪炸了一下」的信息。
 
-实现（`tools/hf_studio.py` + `studio_ui.html`）：
+实现（`tools/studio.py` + `studio_ui.html`）：
 
 | 环节 | 做法 |
 |---|---|
@@ -688,7 +688,7 @@ WAV 走标准库不只是「更快」：管线自己的产物就是 WAV（`say` 
 
 | 文档 | 改动 |
 |---|---|
-| `docs/TOOLS.md` | 新增 **§10 AI 视频管线**（13 个文件逐条：职责 / 谁调它 / 改哪里要重启 / 冒烟对照 / 红了该信几分）。同时改掉开头「没有一个是产品代码的一部分」——`hf_*` 与 `xmedia*` **是**产品 |
+| `docs/TOOLS.md` | 新增 **§10 AI 视频管线**（13 个文件逐条：职责 / 谁调它 / 改哪里要重启 / 冒烟对照 / 红了该信几分）。同时改掉开头「没有一个是产品代码的一部分」——`compose.py` 等管线脚本与 `xmedia*` **是**产品 |
 | `docs/EXAMPLES.md` | 速查表补 4 个 `html_bake*` 文件与 2 个新行数；新增 **§5b** 说明它是 AI 管线渲染器（VT 时钟、视频原生层、三个 TU 的拆分理由）；头部 11 → **12 个可执行目标** |
 | `README.md` | §8.1 数字按实测重写（667 源文件 / 80,524 + 37,346 行 / tools 30 脚本 14,437 行 / 23 个 CI job）；`.clang-tidy` `.editorconfig` 的 ⬜ 改 ✅；**删掉 `docs/LEARNING-media.md` 死链**（该文件在 `e8bb207` 被误删，且其基线 commit 之后 media/ 已改 307 文件 / +20,113 行，恢复旧快照只会误导）；合计行改为**附复算脚本**而不是硬写数字 |
 | `docs/PROGRESS.md` | 见 10.1 |
@@ -702,16 +702,16 @@ WAV 走标准库不只是「更快」：管线自己的产物就是 WAV（`say` 
 | 项 | 结果 |
 |---|---|
 | `check_invariants`（含新 C31） | **0 违规 / 670 文件** |
-| AI 管线 ctest（CEF 全开） | **9/9**：hf_tts · hf_studio · gallery · hf_ai · hf_video_scene · hf_split_scene · xmedia_cli · html_bake_smoke · cef_html_layer_smoke |
+| AI 管线 ctest（CEF 全开） | **9/9**：tts · studio · gallery · ai · video_scene · split_scene · xmedia_cli · html_bake_smoke · cef_html_layer_smoke |
 | 波形真实渲染（浏览器 DOM） | **96 个 `rect` / 0 个 `path`**——两个音轨各 48 柱真实峰值 |
 | 波形窗口裁剪 | `s=0.5&d=1.0` 与从头取的数组不同（证明 `-ss`/`-to` 生效） |
 | 无音轨素材 | `ok:true, peaks:null` → 前端保留示意波形兜底 |
-| CEF 拆分后行为等价 | `hf_split_scene_smoke`（逐帧比对切割对位 + 交叉淡化）通过 |
+| CEF 拆分后行为等价 | `split_scene_smoke`（逐帧比对切割对位 + 交叉淡化）通过 |
 | `py_compile` + `node --check` | 全部通过 |
 
 ### 10.6 仍未做
 
-- `hf_studio.py` 已 **1,980 行**（Python 不在 C1 范围内，但它是全仓最大的
+- `studio.py` 已 **1,980 行**（Python 不在 C1 范围内，但它是全仓最大的
   非生成文件）。可切的缝：`build_chrome` 的注入脚本（约 600 行）独立成
   `studio_driver.py`，服务端只做字符串拼接。
 - `html_bake.cc` 剩余 895 行里的 chunk 循环（只碰编码器/muxer，不动 OSD 状态）。
@@ -720,7 +720,7 @@ WAV 走标准库不只是「更快」：管线自己的产物就是 WAV（`say` 
 
 ---
 
-## 11. 第三轮：清理 + `hf_studio` 拆分
+## 11. 第三轮：清理 + `studio` 拆分
 
 ### 11.1 清理
 
@@ -732,7 +732,7 @@ WAV 走标准库不只是「更快」：管线自己的产物就是 WAV（`say` 
 写在 spec 目录下，而测试的 spec 可能指向 `tests/testdata`——那是产物不是素材，
 不该出现在 `git status` 里。这是上一轮新增波形缓存时暴露的副作用，本轮补上。
 
-### 11.2 `hf_studio.py` 1,980 → 1,828 行
+### 11.2 `studio.py` 1,980 → 1,828 行
 
 拆出 `tools/studio_contract.py`（195 行）：契约页的**只读解析**。
 
@@ -746,8 +746,8 @@ WAV 走标准库不只是「更快」：管线自己的产物就是 WAV（`say` 
 
 **为什么这是一条真缝**：这五个函数只吃 HTML 文本、只吐数据结构，不碰 HTTP、
 不碰 Studio 的会话状态、不写文件（预混音写临时 WAV 再读回内存）。而
-`hf_studio.py` 剩下的部分（注入脚本 610 行 + HTTP 服务 400 行）与它们没有
-交集。它也不该并进 `hf_compose.py`：那个模块**生成**契约页，这个模块**读回**
+`studio.py` 剩下的部分（注入脚本 610 行 + HTTP 服务 400 行）与它们没有
+交集。它也不该并进 `compose.py`：那个模块**生成**契约页，这个模块**读回**
 契约页，生成侧依赖读回侧是反的。
 
 **拆分过程中的两个自我纠正**（记下来因为都是「看起来一样但不等价」）：
@@ -768,7 +768,7 @@ WAV 走标准库不只是「更快」：管线自己的产物就是 WAV（`say` 
 > 五个函数现在是逐行一致的。
 
 导出方式用 re-export（`from studio_contract import ...`），既有调用点、
-测试与外部脚本都不用改——`hf_studio.parse_scenes` 仍然可用。
+测试与外部脚本都不用改——`studio.parse_scenes` 仍然可用。
 
 ### 11.3 验证
 
@@ -776,10 +776,10 @@ WAV 走标准库不只是「更快」：管线自己的产物就是 WAV（`say` 
 |---|---|
 | 逐函数与原实现比对 | **5/5 一致**（去 docstring 后逐语句比较）|
 | 行为对照（6 个真实样本） | `parse_scenes` / `parse_audio_tracks` / `parse_total` 输出**逐个相等** |
-| `hf_studio_smoke` | PASS（含预览混音、波形、`/api/*` 闭环）|
+| `studio_smoke` | PASS（含预览混音、波形、`/api/*` 闭环）|
 | AI 管线 ctest | **9/9** |
 | `check_invariants` | 0 违规 / 670 文件 |
-| npm 包内运行 | `compose` 4 场景 12.0s 正常；`hf_studio` 导入与 `build_chrome` 可用 |
+| npm 包内运行 | `compose` 4 场景 12.0s 正常；`studio` 导入与 `build_chrome` 可用 |
 | npm 体积 | 317.5 kB / 35 文件（+`studio_contract.py` 9.2 kB，缺它 npx 用户 import 就崩）|
 
 ### 11.4 还不做的（明确记下，避免下次重新论证）
@@ -802,7 +802,7 @@ check_invariants        0 违规 / 670 文件（C1–C31 全过）
 AI 管线 ctest           9/9
 C++ 单测（直接跑）      1,019 条（上一轮实测，本轮未触碰 C++ 逻辑）
 npm 包                  317.5 kB / 35 文件（修前 268.4 MB / 40,174）
-hf_studio.py            1,828 行（拆前 1,980）
+studio.py            1,828 行（拆前 1,980）
 ```
 
 工作区只剩 7 个待提交的新文件：报告、4 个 `html_bake*`、`cef_osr_tasks.h`、

@@ -64,7 +64,7 @@ endif()
 # （见上方 headless / play_* 等）。
 add_subdirectory(base)
 
-# HTML → 视频离线烘焙（对齐 heygen-com/hyperframes 同名工具）：CEF OSR VT
+# HTML → 视频离线烘焙：CEF OSR VT
 # bake 时钟 → GlElementComposer 元素拆纹理 → GlScene 合成 → 读回 → 编码封装。
 # CEF 子进程契约：macOS 上 POST_BUILD 组装 .app bundle（共享函数），ctest 从
 # bundle 内启动。

@@ -14,7 +14,7 @@
 
 namespace xmedia::media {
 
-// Chunked transcode（HyperFrames 分块语义对齐）：把一条时间线按视频
+// Chunked transcode（分块语义）：把一条时间线按视频
 // keyframe 网格切成 N 个时间窗，每窗独立 Transcode（编码器每块从关键帧
 // 冷启，块间零依赖），再用 Concat 的拷贝路径无损拼接成最终输出。
 //
@@ -23,7 +23,7 @@ namespace xmedia::media {
 // 上，每个窗的起点就是 seek 能精确落到的点，帧级 start 裁剪（见
 // ffmpeg_transcode_job.cc 的 trim_start）保证不重叠。
 //
-// 与 HyperFrames 的 bake 分块的差别：那边每个块是全新合成渲染（任意
+// 与 浏览器端 bake 分块的差别：那边每个块是全新合成渲染（任意
 // 边界），这边是对已有输入的转码——能精确对齐的边界只有 keyframe，这是
 // 输入侧的结构约束而非实现偷懒。
 //

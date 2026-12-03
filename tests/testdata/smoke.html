@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- CEF OSR 冒烟测试页：元素带 HyperFrames data-* 时序/层级声明，
+<!-- CEF OSR 冒烟测试页：元素带 data-* 时序/层级声明，
      MakeRectsScript 收集器按 [data-start],[data-duration],[data-z] 选择，
      经 mc.html.rects 上报给 CefLayerSource 的元数据层。 -->
 <html>
@@ -8,7 +8,7 @@
 <style>
   /* 页面背景走 body 的 CSS 背景（非元素）：元素拆纹理按平铺光栅裁切，
      整页背景元素会把其它元素一起带进自己的纹理（透底）——非重叠布局
-     是裁切方案的精确前提（HyperFrames 原版按元素独立光栅化）。 */
+     是裁切方案的精确前提（按元素独立光栅化）。 */
   html, body { margin: 0; width: 100%; height: 100%; background: #204080; }
   .box { position: absolute; }
 </style>

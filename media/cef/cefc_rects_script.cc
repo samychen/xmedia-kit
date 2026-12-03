@@ -301,7 +301,7 @@ std::string MakeRectsScript() {
         if (d !== null) { o.duration = Math.max(0, Math.round(d * TS)); }
         var z = num(el.getAttribute('data-z'));
         if (z !== null) { o.z = Math.round(z); }
-        // HyperFrames 原版词汇（data-layer = data-track-index 旧名）。
+        // 契约词汇（data-layer = data-track-index 旧名）。
         var end = num(el.getAttribute('data-end'));
         if (end !== null) { o.end = Math.max(0, Math.round(end * TS)); }
         var track = num(el.getAttribute('data-track-index'));

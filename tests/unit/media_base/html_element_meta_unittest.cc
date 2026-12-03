@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 //
-// HyperFrames HTML 元素元数据的纯逻辑套件（移植自合成 SDK 的
+// HTML 元素元数据的纯逻辑套件（移植自合成 SDK 的
 // render_html_element_meta_test，摘取承重断言）：payload 解析、
 // 跨 tick 合并的粘滞语义、生效窗、元素 quad 过滤、UV 窗口与画布
 // 映射、导出。

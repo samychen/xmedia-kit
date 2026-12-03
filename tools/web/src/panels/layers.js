@@ -50,7 +50,7 @@ function ensureOverlay(doc, id, dashed) {
         box.appendChild(dot);
       });
       var rot = doc.createElement("div");
-      rot.id = "__hf_elem_rot";
+      rot.id = "__elem_rot";
       rot.title = "拖动旋转元素";
       rot.textContent = "↻";
       rot.style.cssText =
@@ -73,7 +73,7 @@ function ensureOverlay(doc, id, dashed) {
           var prevT = (selectedDomEl.style.transform || "").replace(/rotate\([^)]*\)/g, "").trim();
           selectedDomEl.style.transform = (prevT ? prevT + " " : "") + "rotate(" + deg + "deg)";
           if ($("efb-rot")) $("efb-rot").textContent = "↻ " + deg + "°";
-          positionBox(doc, "__hf_elem_sel", selectedDomEl, false);
+          positionBox(doc, "__elem_sel", selectedDomEl, false);
         }
         function onUp() {
           rot.style.cursor = "grab";
@@ -181,7 +181,7 @@ function startInlineEdit(el) {
     el.style.outline = "";
     el.removeEventListener("blur", finish);
     el.removeEventListener("keydown", onKey);
-    positionBox(doc, "__hf_elem_sel", el, false);
+    positionBox(doc, "__elem_sel", el, false);
     showFloatBar(el);
     renderLayersPanel();
     syncHtmlSceneToSpec();
@@ -203,8 +203,8 @@ export function clearElementSelection() {
   selectedDomEl = null;
   var doc = getPvDoc();
   if (doc) {
-    var b1 = doc.getElementById("__hf_elem_sel");
-    var b2 = doc.getElementById("__hf_elem_hover");
+    var b1 = doc.getElementById("__elem_sel");
+    var b2 = doc.getElementById("__elem_hover");
     if (b1) b1.style.display = "none";
     if (b2) b2.style.display = "none";
   }
@@ -215,7 +215,7 @@ export function selectDomElement(el, fromCanvas) {
   var doc = getPvDoc();
   if (!doc || !el) return;
   selectedDomEl = el;
-  positionBox(doc, "__hf_elem_sel", el, false);
+  positionBox(doc, "__elem_sel", el, false);
   showFloatBar(el);
   if (fromCanvas) {
     var scEl = el.closest && el.closest(".scene[id^='scene-']");
@@ -669,10 +669,10 @@ export function renderLayersPanel() {
       }
 
       row.onmouseenter = function () {
-        positionBox(doc, "__hf_elem_hover", el, true);
+        positionBox(doc, "__elem_hover", el, true);
       };
       row.onmouseleave = function () {
-        var b = doc.getElementById("__hf_elem_hover");
+        var b = doc.getElementById("__elem_hover");
         if (b) b.style.display = "none";
       };
       row.onclick = function () {
@@ -701,13 +701,13 @@ export function renderLayersPanel() {
 
 export function bindPreviewSelection() {
   var doc = getPvDoc();
-  if (!doc || doc.__hfBound) return;
-  doc.__hfBound = true;
+  if (!doc || doc.__bound) return;
+  doc.__bound = true;
   doc.addEventListener("click", function (ev) {
     if (!$("pvtool-select") || !$("pvtool-select").classList.contains("on")) return;
     var t = ev.target;
     if (!t || t.nodeType !== 1 || t === doc.body || t === doc.documentElement) return;
-    if (t.id === "__hf_elem_rot" || t.closest("#__hf_elem_sel")) return;
+    if (t.id === "__elem_rot" || t.closest("#__elem_sel")) return;
     var sc = t.closest && t.closest(".scene[id^='scene-']");
     if (!sc) return;
     selectDomElement(t, true);
@@ -783,7 +783,7 @@ export function bindRightTabs() {
     var next = Math.max(10, Math.min(200, cur + delta));
     selectedDomEl.style.fontSize = next + "px";
     if ($("efb-fs-val")) $("efb-fs-val").textContent = String(next);
-    positionBox(doc, "__hf_elem_sel", selectedDomEl, false);
+    positionBox(doc, "__elem_sel", selectedDomEl, false);
     syncHtmlSceneToSpec();
   }
   if ($("efb-fs-dec")) $("efb-fs-dec").onclick = function () { adjustFontSize(-4); };
@@ -798,7 +798,7 @@ export function bindRightTabs() {
     if (!selectedDomEl || !doc) return;
     selectedDomEl.style.transform = (selectedDomEl.style.transform || "").replace(/rotate\([^)]*\)/g, "").trim();
     $("efb-rot").textContent = "↻ 0°";
-    positionBox(doc, "__hf_elem_sel", selectedDomEl, false);
+    positionBox(doc, "__elem_sel", selectedDomEl, false);
     syncHtmlSceneToSpec();
   };
   if ($("efb-edit-txt")) $("efb-edit-txt").onclick = function () {

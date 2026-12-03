@@ -7,10 +7,10 @@
 
 这些函数只吃 HTML 文本、只吐数据结构，不碰 HTTP、不碰 Studio 的会话状态，
 也不写任何文件（预混音除外，它写临时 WAV 再读回内存）。拆出本模块是为了
-让 hf_studio.py 专注服务与注入：那两件事各占一半篇幅，而契约解析是一条
+让 studio.py 专注服务与注入：那两件事各占一半篇幅，而契约解析是一条
 独立的、可单独测的缝。
 
-为什么不并进 hf_compose.py：那个模块是**生成**契约页的，本模块是**读回**
+为什么不并进 compose.py：那个模块是**生成**契约页的，本模块是**读回**
 契约页的。生成侧不该依赖读回侧，否则「compose 一个页面」会连带拖进正则
 解析与 ffmpeg 调用。
 
@@ -186,7 +186,7 @@ def build_preview_mix(contract_path, html, total_s):
         cmd += ["-f", "wav", tmp]
         # 环境净化：托管运行时注入的 LD_LIBRARY_PATH 与系统 ffmpeg 的
         # 插件依赖（GLIBCXX 版本）冲突——不剥掉则预混音全数失败（与
-        # hf_studio._ff_env / hf_reference 同根因）。
+        # studio._ff_env / reference 同根因）。
         env = os.environ.copy()
         env.pop("LD_LIBRARY_PATH", None)
         proc = subprocess.run(cmd, capture_output=True, timeout=60, env=env)

@@ -1,4 +1,4 @@
-  /* ---------- 关键帧编辑器（HF Studio 同款审美） ---------- */
+  /* ---------- 关键帧编辑器（Studio 同款审美） ---------- */
   .kf-editor { margin-top: 12px; padding-top: 12px;
     border-top: 1px solid var(--line); }
   .kf-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }

@@ -1,7 +1,7 @@
 {
   "name": "midnight-glow",
   "description": "暗夜霓虹科技风：深靛夜空底色 + 冰蓝发光强调 + 极细科技网格感，适合 SaaS/AI/开发者工具",
-  "source": "灵感源自 HyperFrames SaaS/Developer Tech 美学方向（本地确定性重制）",
+  "source": "灵感源自 SaaS / Developer Tech 美学方向（本地确定性重制）",
   "colors": {
     "bg_primary": "#0A0E1A",
     "bg_secondary": "#12192E",

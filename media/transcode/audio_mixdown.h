@@ -5,7 +5,7 @@
 #ifndef XMEDIA_MEDIA_TRANSCODE_AUDIO_MIXDOWN_H_
 #define XMEDIA_MEDIA_TRANSCODE_AUDIO_MIXDOWN_H_
 
-// 确定性音频混音（HyperFrames audio 契约对齐）：音频/媒体元素按
+// 确定性音频混音（audio 契约）：音频/媒体元素按
 // data-attributes.md 语义做文件级处理——解码源文件 → media-start 修剪 →
 // volume 增益 → fade-in/out 线性斜坡 → 按 data-start 叠加进主缓冲。
 //

@@ -88,7 +88,7 @@
   .pv-tabs { height: 40px; flex: none; display: flex; align-items: center;
              gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--line);
              background: var(--panel); overflow-x: auto; scrollbar-width: none; }
-  /* 圆角胶囊标签（HyperFrames 风格：4 角皆圆，选中绿底） */
+  /* 圆角胶囊标签（4 角皆圆，选中绿底） */
   .pv-tab { background: transparent; border: 0; border-radius: var(--pill);
             color: var(--dim); font-size: 12px; font-weight: 600;
             padding: 5px 13px; cursor: pointer; white-space: nowrap; flex: none;

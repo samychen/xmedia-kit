@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xmedia-kit.local/schemas/state.schema.json",
   "title": "GET /api/state 响应",
-  "description": "从 tools/hf_studio.py 的 _api_state handler 提取（2026-11-17）。前端 handleState()/syncTransport()/renderFindings() 是消费方；服务端结构是权威。scenes/audios 由 parse_scenes/parse_audio_tracks 从契约 HTML 解析。",
+  "description": "从 tools/studio.py 的 _api_state handler 提取（2026-11-17）。前端 handleState()/syncTransport()/renderFindings() 是消费方；服务端结构是权威。scenes/audios 由 parse_scenes/parse_audio_tracks 从契约 HTML 解析。",
   "type": "object",
   "required": ["spec", "spec_path", "duration", "scenes", "audios", "width", "height", "errors", "agent", "runs", "import", "findings"],
   "properties": {
@@ -45,11 +45,11 @@
     "errors": {
       "type": "integer",
       "minimum": 0,
-      "description": "hf_validate.validate 的 error 计数（非 0 时导出/校验红）。明细见 findings。"
+      "description": "validate.validate 的 error 计数（非 0 时导出/校验红）。明细见 findings。"
     },
     "findings": {
       "type": "array",
-      "description": "hf_validate 的完整 findings（error/warning/info 三级）。",
+      "description": "validate 的完整 findings（error/warning/info 三级）。",
       "items": {
         "type": "object",
         "properties": {

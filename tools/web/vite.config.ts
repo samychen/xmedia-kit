@@ -3,7 +3,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 /* Studio UI 单文件构建：dist/studio_ui.html 自包含（JS/CSS 内联、离线可用），
    由 scripts/check-freshness.mjs 校验后覆盖 tools/studio_ui.html——
-   npm 发布与 hf_studio.py 的磁盘读取路径均不感知构建过程。 */
+   npm 发布与 studio.py 的磁盘读取路径均不感知构建过程。 */
 export default defineConfig({
   root: "src",
   base: "./",

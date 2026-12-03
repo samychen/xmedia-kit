@@ -1,10 +1,8 @@
 # Writing a Studio skill（xmedia-kit 版）
 
-如何编写、接线与检查 `skills/` 下的技能。方法论的出处：
-[heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) 的
-`packages/desktop/skills/STANDARDS.md`（Apache 2.0）——三层模型、gate
-循环与 options-not-questions 原则直接沿用；执行细节全部改为本仓库的
-确定性管线（spec → 契约页 → html_bake），不是 agent 逐帧自由创作。
+如何编写、接线与检查 `skills/` 下的技能。方法论：三层模型、gate 循环与 options-not-questions 原则；执行细节全部
+落实为本仓库的确定性管线（spec → 契约页 → html_bake），不是 agent 逐帧
+自由创作。
 
 ## 1. Skill 是干什么的
 
@@ -106,7 +104,7 @@ frames）+ `project.json` 的 runs。
 ## 10. 脚本与接线
 
 - **脚本**：Python，`python3 tools/<SKILL_DIR>/scripts/<name>.py`；
-  stdlib + 仓库内模块（hf_compose/hf_validate/hf_storyboard）。
+  stdlib + 仓库内模块（compose/validate/storyboard）。
   一切可 seek 的都是时间的纯函数。
 - **接线**：`/api/agent/chat` 的 prompt 在
   `spec.storyboard` 存在时注入 skill 路径（agent 读 SKILL.md 按

@@ -107,7 +107,7 @@ function logRecompose(r) {
     log("已清理 " + r.gc.moved.length +
         " 个不再使用的生成资源（移至 .trash，撤销可恢复）", "ok");
   }
-  if (!r.ok) log("hf_validate 未通过零错误校验——预览可用，导出会被拒绝",
+  if (!r.ok) log("validate 未通过零错误校验——预览可用，导出会被拒绝",
                  "err");
 }
 export function persistRecompose() {
