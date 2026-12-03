@@ -4426,6 +4426,13 @@ def make_handler(server_ref):
                     self._json({"error": str(e)}, 400)
                 except Exception:
                     pass
+            except Exception as e:
+                # 同 do_POST：宿主注入 shim 的自定义异常也要回 JSON，
+                # 避免连接断开让前端静默失败。
+                try:
+                    self._json({"error": "操作失败：" + str(e)}, 400)
+                except Exception:
+                    pass
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
@@ -4660,6 +4667,12 @@ def make_handler(server_ref):
                     self._json({"error": "unknown endpoint"}, 404)
             except (RuntimeError, ValueError, OSError, KeyError) as e:
                 self._json({"error": str(e)}, 400)
+            except Exception as e:
+                # 兜底：任何非预期异常（含宿主注入的删除/文件系统 shim
+                # 抛出的自定义异常）都回 JSON 错误，绝不把连接直接断开。
+                # 否则前端 api() 的 r.json() 拿到空响应 → 静默失败，
+                # 表现为「点了删除/添加没反应」却无任何提示。
+                self._json({"error": "操作失败：" + str(e)}, 400)
 
         def _serve_mix(self):
             """单条预览混音：支持 Range，Safari 的 audio seek 依赖 206。"""
