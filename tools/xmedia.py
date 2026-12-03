@@ -1128,7 +1128,9 @@ def _brand_scan(url, shot_path=None, surfaces_dir=None, brand_name="site"):
         if hx in seen_hex:
             # 同色再次出现且证据更硬（如 palette 频次算出的角色）→ 提升
             for c in colors:
-                if c["hex"] == hx and prio < c["_p"]:
+                # 浏览器捕获阶段二次调用时，colors 已被重建为不含 _p 的
+                # 输出结构；缺失时按最低优先级兜底，避免 KeyError。
+                if c["hex"] == hx and prio < c.get("_p", 99):
                     c["_p"] = prio
                     if role and not c["role"]:
                         c["role"] = role
