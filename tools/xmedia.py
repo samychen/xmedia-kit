@@ -31,12 +31,20 @@ def root(*parts):
 
 
 def bake_bin():
-    """html_bake 可执行文件：macOS bundle 优先，Linux 裸二进制兜底。
+    """烘焙 CLI 可执行文件：env 显式指定优先，其次本仓构建树。
 
-    搜索顺序：build/bin/（顶层构建）→ build/<preset>/bin/（CMakePresets 的
-    每个预设各一棵树，CI 与本地多配置并存时二进制在这里）。预设目录按名字
-    排序，保证同一仓库多棵树时结果确定；返回第一个可执行的。
+    搜索顺序：
+      1. 环境变量 XMEDIA_BAKE_BIN（产品/嵌入方的接缝：产品把烘焙二进制
+         放在自己的 engine/build，不在本仓的相对路径里；文件不存在或不可
+         执行时忽略，继续走 2/3，避免陈旧配置把本仓开发流程卡死）；
+      2. build/bin/（顶层构建）；
+      3. build/<preset>/bin/（CMakePresets 的每个预设各一棵树，CI 与本地
+         多配置并存时二进制在这里）。预设目录按名字排序，保证同一仓库多
+         棵树时结果确定；返回第一个可执行的。
     """
+    env_bin = os.environ.get("XMEDIA_BAKE_BIN", "")
+    if env_bin and os.path.isfile(env_bin) and os.access(env_bin, os.X_OK):
+        return env_bin
     rel = [("html_bake.app", "Contents", "MacOS", "html_bake"), ("html_bake",)]
     cands = [root("build", "bin", *r) for r in rel]
     build_root = root("build")
