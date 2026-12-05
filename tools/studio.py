@@ -16,6 +16,7 @@
 # 重复注入剥离旧 chrome 再重注。
 
 import argparse
+import traceback
 import copy
 import base64
 import hashlib
@@ -1916,7 +1917,16 @@ class StudioServer:
                 self.spec_dir = None
                 self.current_spec = {}
                 self.current_html = ""
-            shutil.rmtree(d)
+            # 编辑器/缩略图线程可能在删目录的同时写入（用户点删除时页面
+            # 仍在轮询 thumbs/sb-frames）。先容忍竞争，再校验是否真的删掉，
+            # 失败给明确原因——此前 rmtree 抛错会直接断连（前端静默失败）。
+            try:
+                shutil.rmtree(d)
+            except OSError:
+                shutil.rmtree(d, ignore_errors=True)
+            if os.path.isdir(d):
+                raise RuntimeError(
+                    f"项目 {name} 删除失败（目录仍存在，可能被其他进程占用）")
         return {"ok": True, "name": name}
 
     def _resolve_brand_stem(self, raw):
@@ -4680,7 +4690,9 @@ def make_handler(server_ref):
                 # 兜底：任何非预期异常（含宿主注入的删除/文件系统 shim
                 # 抛出的自定义异常）都回 JSON 错误，绝不把连接直接断开。
                 # 否则前端 api() 的 r.json() 拿到空响应 → 静默失败，
-                # 表现为「点了删除/添加没反应」却无任何提示。
+                # 表现为「点了删除/添加没反应」却无任何提示。堆栈打到
+                # stderr（宿主 debug 日志可见），否则只剩一句 str(e)。
+                traceback.print_exc()
                 self._json({"error": "操作失败：" + str(e)}, 400)
 
         def _serve_mix(self):
