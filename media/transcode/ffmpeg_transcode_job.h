@@ -129,6 +129,18 @@ struct XMEDIA_MEDIA_EXPORT TranscodeParams {
   AudioCodecSpec audio_codec;
   VideoCodecSpec video_codec;
 
+  // --- filter_complex (cloud-vendor parity) ------------------------------
+  // An FFmpeg filtergraph applied to the decoded video before encoding, e.g.
+  // "scale=1280:720,fps=30" or "drawtext=...". When non-empty the job builds
+  // a TranscodeFilterGraph; the encoder is then sized from the graph's OUTPUT
+  // geometry (so a scale filter wins over |video_codec.width/height|).
+  //
+  // Multi-input graphs ("[0:v][1:v]overlay=...") are supported: |filter_inputs|
+  // lists local image files (watermark logos) bound to inputs 1..N in order.
+  // Empty means "no filtering" — the decode→encode path is unchanged.
+  std::string filter_complex;
+  std::vector<std::string> filter_inputs;
+
   // --- T9b verify-seek ---------------------------------------------------
   // When true, the job records input-frame luma signatures during the encode
   // and, after the muxer finalises, seeks the OUTPUT back to each sampled

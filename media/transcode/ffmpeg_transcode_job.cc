@@ -21,6 +21,7 @@
 #include "media/ffmpeg/compat.h"
 #include "media/transcode/encode_verify.h"
 #include "media/transcode/ffmpeg_transcode_streams.h"
+#include "media/transcode/transcode_filter_graph.h"
 
 namespace xmedia::media {
 namespace {
@@ -195,22 +196,13 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
     }
   };
 
-  // Trim start (-ss) has to move the OUTPUT timeline to zero, not merely
-  // stop writing earlier frames. Before this existed, trimming 200ms off a
-  // 426ms file produced output whose reported duration looked correct
-  // (234ms) while the audio actually began 192ms in — two thirds of dead
-  // air that no duration-based check can see. The re-encode path needs the
-  // same treatment because the AAC encoder's own timeline starts at its
-  // priming sample (-1024).
+  // Shift output timeline to zero on trim start (-ss) and AAC priming.
   bool audio_seen = false;
   bool video_seen = false;
   int64_t audio_origin = 0;
   int64_t video_origin = 0;
 
-  // Every packet written by this job goes through |emit|: it shifts onto
-  // the output timeline and it CHECKS the muxer's result. An unchecked
-  // WritePacket is how a lost frame stays invisible — the same defect cost
-  // concat_job.cc one frame per seam.
+  // Shift onto output timeline and check muxer write result.
   auto emit = [&muxer](int idx, const EncodedPacket& src, bool* seen,
                        int64_t* origin) -> bool {
     TimelineOrigin(seen, origin, src.pts);
@@ -262,11 +254,7 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
           : 0;
   const bool trim_start = start_us > 0;
 
-  // M8: EAGAIN from avcodec_send_packet means the decoder's OUTPUT queue is
-  // full, not that the packet is bad. The old code dropped the packet in that
-  // case (a data loss that compounds on high-bitrate inputs); drain + encode
-  // what is buffered and re-send instead. Mirrors the play-side decoder,
-  // ffmpeg_video_decoder.cc, which already tolerates EAGAIN.
+  // Drain and re-send on EAGAIN so high-bitrate inputs do not drop packets.
   auto drain_audio = [&]() -> Status {
     while (true) {
       const int ret = avcodec_receive_frame(audio.decoder.get(), frame.get());
@@ -277,15 +265,9 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
         LOG(WARNING) << "transcode: audio decode failed";
         break;
       }
-      // Resample into the encoder's geometry when the two disagree.
-      // This yields zero or more whole codec frames, so the loop is over
-      // the buffers and not over decoded frames.
       for (auto& buf :
            FramesForEncoder(&audio, frame.get(), audio.encoder.frame_size())) {
-        // Start trim: a buffer that BEGINS before the window is dropped whole
-        // (sample-level slicing would need an AudioBuffer cut API). The cost
-        // is a gap of at most one codec frame (~21 ms at 48 kHz) at a chunk
-        // seam, against the overlap it prevents.
+        // Drop whole codec buffers starting before the trim window.
         if (trim_start && buf->timestamp() != kNoTimestamp &&
             buf->timestamp() < base::Microseconds(start_us)) {
           continue;
@@ -303,6 +285,42 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
     }
     return Status();
   };
+  auto encode_vf = [&](base::scoped_refptr<VideoFrame> vf) -> Status {
+    if (!vf) {
+      return Status();
+    }
+    capture_verify_sample(*vf);
+    std::vector<EncodedPacket> out_packets;
+    if (video.encoder.Encode(std::move(vf), &out_packets)) {
+      for (const auto& ep : out_packets) {
+        if (!write_video(ep)) {
+          return write_failed("a re-encoded video packet");
+        }
+      }
+    }
+    return Status();
+  };
+  auto pull_filtered = [&]() -> Status {
+    while (true) {
+      AVFrame* out = nullptr;
+      if (!video.filter->PullFrame(&out)) {
+        return Err(ErrorCode::kDecodeFailed,
+                   "filter_complex output read failed", p.output_path, {});
+      }
+      if (!out) {
+        return Status();
+      }
+      auto vf = AvFrameToVideoFrame(
+          out, video.filter->OutWidth(), video.filter->OutHeight(),
+          AVRational{video.filter->OutTimeBaseNum(),
+                     video.filter->OutTimeBaseDen()});
+      av_frame_free(&out);
+      const Status st = encode_vf(std::move(vf));
+      if (!st) {
+        return st;
+      }
+    }
+  };
   auto drain_video = [&]() -> Status {
     while (true) {
       const int ret = avcodec_receive_frame(video.decoder.get(), frame.get());
@@ -313,36 +331,40 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
         LOG(WARNING) << "transcode: video decode failed";
         break;
       }
-      // Convert to VideoFrame (I420).
+      if (video.filter) {
+        if (trim_start && frame->pts != AV_NOPTS_VALUE &&
+            av_rescale_q(frame->pts, video.decoder->pkt_timebase,
+                         AVRational{1, 1000000}) < start_us) {
+          av_frame_unref(frame.get());
+          continue;
+        }
+        const bool pushed = video.filter->PushMainFrame(frame.get());
+        av_frame_unref(frame.get());
+        if (!pushed) {
+          continue;
+        }
+        const Status st = pull_filtered();
+        if (!st) {
+          return st;
+        }
+        continue;
+      }
       auto vf =
           AvFrameToVideoFrame(frame.get(), video.in_width, video.in_height,
                               video.decoder->pkt_timebase);
+      av_frame_unref(frame.get());
       if (vf && trim_start && vf->timestamp() != kNoTimestamp &&
           vf->timestamp() < base::Microseconds(start_us)) {
-        av_frame_unref(frame.get());
-        continue;  // before the window: decoded then dropped, GOP intact
+        continue;
       }
-      if (vf) {
-        capture_verify_sample(*vf);
-        std::vector<EncodedPacket> out_packets;
-        if (video.encoder.Encode(std::move(vf), &out_packets)) {
-          for (const auto& ep : out_packets) {
-            if (!write_video(ep)) {
-              return write_failed("a re-encoded video packet");
-            }
-          }
-        }
+      const Status st = encode_vf(std::move(vf));
+      if (!st) {
+        return st;
       }
-      av_frame_unref(frame.get());
     }
     return Status();
   };
-  // Sends |pkt|, draining the decoder (through |drain|) and re-sending on
-  // EAGAIN. Returns false when |pkt| could not be queued -- but a DRAIN
-  // failure (the muxer rejected an encoded packet) is fatal, not skippable:
-  // it sets |muxer_failed| and the caller must abort the stream. Folding it
-  // into the skippable send path would decode+encode the entire remaining
-  // input into a dead muxer and misattribute the error.
+  // Send |pkt|, draining on EAGAIN; sets |muxer_failed| on fatal write error.
   bool muxer_failed = false;
   auto send_or_drain = [&](AVCodecContext* ctx, AVPacket* pkt,
                            const std::function<Status()>& drain) -> bool {
@@ -359,9 +381,7 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
   };
 
   while (!cancelled()) {
-    // Cooperative pause (E3c): parks between packets. A blocking AVIO read
-    // still finishes first — unlike Cancel(), pause does NOT abort in-flight
-    // I/O. Null-token callers (synchronous Transcode()) never pause.
+    // Cooperative pause between packets (does not abort in-flight I/O).
     if (cancel != nullptr) {
       cancel->WaitWhilePaused();
       if (cancelled()) break;  // Cancel() wins even while parked
@@ -380,15 +400,7 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
       break;
     }
     processed_us = std::max(processed_us, pkt_us);
-    // Realtime pacing (see TranscodeParams::realtime). Anchored on the first
-    // packet that carries a timestamp, so a slow open does not become a
-    // burst of catch-up frames. Sleeping here rather than after the write
-    // means the muxer is handed packets at the rate the peer can take them.
-    //
-    // Not gated on total_duration: a LIVE source has none (duration <= 0), and
-    // that is precisely the case that needs pacing -- recording a live stream
-    // as fast as the socket delivers would still be "realtime" by accident
-    // today, but publishing one to a peer that cannot buffer would not be.
+    // Realtime pacing (anchored on first timestamped packet; works for live).
     if (p.realtime && !paced_anchor_set && pkt_us >= 0) {
       pace_anchor_us = pkt_us;
       pace_anchor_wall = std::chrono::steady_clock::now();
@@ -416,9 +428,7 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
         ep.dts = pkt->dts;
         ep.duration = pkt->duration;
         ep.flags = pkt->flags;
-        // The container's units are not the muxer's units: mp4 audio uses
-        // 1/48000, mkv 1/1000, adts 1/28224000. Without this the same
-        // payload comes out 48× too short or 589× too long.
+        // Convert container timebase to muxer's 1/sample_rate.
         RescaleTimestamps(&ep, audio.in_tb_num, audio.in_tb_den,
                           audio.out_tb_num, audio.out_tb_den);
         if (!write_audio(ep)) {
@@ -530,6 +540,16 @@ Status Transcode(const std::string& input_uri, const TranscodeParams& params,
     const Status drain_st = drain_video();
     if (!drain_st) {
       return drain_st;
+    }
+    if (video.filter) {
+      if (!video.filter->Flush()) {
+        return Err(ErrorCode::kDecodeFailed, "filter_complex flush failed",
+                   p.output_path, {});
+      }
+      const Status tail_st = pull_filtered();
+      if (!tail_st) {
+        return tail_st;
+      }
     }
     std::vector<EncodedPacket> flushed;
     video.encoder.Flush(&flushed);

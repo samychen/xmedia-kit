@@ -13,7 +13,6 @@
 #include "media/base/media_error.h"
 #include "media/transcode/ffmpeg_transcode_job.h"
 #include "player/public/error.h"
-#include <memory>
 
 #include "media/base/record_tap.h"
 #include "media/transcode/ffmpeg_encode_muxer.h"

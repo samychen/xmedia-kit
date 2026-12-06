@@ -16,6 +16,7 @@
 #include "media/ffmpeg/av_includes.h"
 #include "media/ffmpeg/compat.h"
 #include "media/ffmpeg/video_convert.h"
+#include "media/transcode/transcode_filter_graph.h"
 
 namespace xmedia::media {
 namespace {
@@ -74,6 +75,11 @@ void AvFrameDeleter::operator()(AVFrame* p) const {
   }
 }
 
+// VideoState holds a unique_ptr<TranscodeFilterGraph>, whose complete type is
+// only visible here (the header forward-declares it), so the destructor must
+// live in this translation unit.
+VideoState::~VideoState() = default;
+
 // AvFrameToAudioBuffer (and the audio resampling it feeds) live in
 // ffmpeg_transcode_audio.cc.
 
@@ -98,16 +104,8 @@ base::scoped_refptr<VideoFrame> AvFrameToVideoFrame(AVFrame* frame, int width,
   }
 
   const AVPixelFormat src_format = static_cast<AVPixelFormat>(frame->format);
-  // A plain I420 source is the common case and needs no conversion: copying
-  // plane by plane is both cheaper and allocation-light (swscale would do the
-  // same work with more overhead). Everything else goes through the shared
-  // converter, because "the decoder returned 8-bit I420" is an assumption the
-  // container never promised: 10-bit sources pack one sample into TWO bytes
-  // (so a width-byte memcpy reads half a frame's worth of samples and leaves
-  // the rest of the output black) and NV12 has a single interleaved chroma
-  // plane (so data[2] is null and the V plane comes out garbage). Both used
-  // to reach this function; the first produced a bright banded artifact, the
-  // second a null-safe-but-wrong picture.
+  // Fast-path plain 8-bit I420; 10-bit and packed/semi-planar formats (e.g.
+  // NV12) go through VideoConverter to avoid stride/plane corruption.
   if (src_format == AV_PIX_FMT_YUV420P) {
     // Copy Y plane.
     auto y_span = vf->mutable_data(VideoFrame::kYPlane);
@@ -205,12 +203,8 @@ void ApplyContainerCodecDefaults(TranscodeParams* params) {
            path.compare(path.size() - strlen(suffix), strlen(suffix),
                         suffix) == 0;
   };
-  // The codec specs carry DEFAULTS that are indistinguishable from a user's
-  // explicit choice -- the struct's own ("libx264" / "aac") and the inspect
-  // CLI's ("mjpeg" / "aac"; the two encoders the minimal build whitelist
-  // used to carry). For the two convention-driven containers the container
-  // convention outranks those defaults. A genuinely explicit codec (anything
-  // else) always wins.
+  // Container conventions outrank struct/CLI defaults ("libx264"/"mjpeg"/
+  // "aac"); any other explicit codec choice always wins.
   const bool video_is_default =
       params->video_codec.codec.empty() ||
       params->video_codec.codec == "libx264" ||
@@ -388,12 +382,35 @@ Status PrepareVideoStream(AVFormatContext* in_ctx, int video_stream_idx,
   out->out_fps_den = params.video_codec.fps_den > 0 ? params.video_codec.fps_den
                                                     : out->in_fps_den;
 
-  // --- Resolve the encoder through the factory list (E5) ---
-  // |codec| names a family ("libx264", "mjpeg"); the factory turns it into
-  // whatever this build actually has for that family, trying the list in
-  // priority order. Hardware factories only survive selection when
-  // |prefer_hardware| is set, so the default path keeps working on machines
-  // with no usable hardware encoder.
+  // Build filter_complex before the encoder so output geometry/fps win.
+  if (!params.filter_complex.empty()) {
+    TranscodeFilterGraph::InputSpec spec;
+    spec.width = out->in_width;
+    spec.height = out->in_height;
+    spec.pix_fmt = AV_PIX_FMT_YUV420P;
+    const AVRational pkt_tb = out->decoder->pkt_timebase;
+    spec.time_base_num = pkt_tb.num > 0 ? pkt_tb.num : 1;
+    spec.time_base_den = pkt_tb.den > 0 ? pkt_tb.den : 90000;
+    spec.fps_num = out->in_fps_num > 0 ? out->in_fps_num : 30;
+    spec.fps_den = out->in_fps_den > 0 ? out->in_fps_den : 1;
+    auto filter = std::make_unique<TranscodeFilterGraph>();
+    if (!filter->Initialize(params.filter_complex, spec,
+                            params.filter_inputs)) {
+      return Err(ErrorCode::kInvalidArgument, "filter_complex init failed",
+                 params.filter_complex,
+                 "check the filtergraph string and any watermark image paths");
+    }
+    out->out_width = filter->OutWidth();
+    out->out_height = filter->OutHeight();
+    if (params.video_codec.fps_num <= 0 && filter->OutFrameRateNum() > 0 &&
+        filter->OutFrameRateDen() > 0) {
+      out->out_fps_num = filter->OutFrameRateNum();
+      out->out_fps_den = filter->OutFrameRateDen();
+    }
+    out->filter = std::move(filter);
+  }
+
+  // Resolve encoder via factory list (HW only when prefer_hardware is set).
   std::string encoder_name = params.video_codec.codec;
   std::vector<std::string> candidates;
   if (params.video_codec.use_encoder_factory) {

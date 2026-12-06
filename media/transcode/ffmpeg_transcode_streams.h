@@ -32,6 +32,10 @@ struct SwsContext;
 
 namespace xmedia::media {
 
+// Forward-declared so this header need not include the filtergraph (which in
+// turn pulls in libavfilter via av_includes.h only in its .cc).
+class TranscodeFilterGraph;
+
 // Forward-declared so this header need not include the Swr wrapper; the full
 // definition arrives via media/ffmpeg/audio_convert.h in the .cc files that
 // own AudioState.
@@ -115,6 +119,13 @@ struct VideoState {
   int muxer_stream_index = -1;
   SwsContext* sws = nullptr;
   bool sws_ready = false;
+  // Optional filter_complex stage between decode and encode. Non-null only
+  // when TranscodeParams.filter_complex was set; out_width/out_height then
+  // reflect the graph's output geometry, not params.video_codec.
+  std::unique_ptr<TranscodeFilterGraph> filter;
+  // Defined in the .cc: destroying the filtergraph needs its complete type,
+  // which this header deliberately does not include.
+  ~VideoState();
 };
 
 // Conversions from a decoded libav frame into xmedia-kit's own buffer types.
