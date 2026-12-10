@@ -185,7 +185,7 @@ dep_commit() {
     mbedtls)  echo "1ec69067fa1351427f904362c1221b31538c8b57" ;;
     libvpx)   echo "5a65405dde363f5c50b568cf85bd7d6d874ce145" ;;
     srt)      echo "09f35c0f1743e23f514cb41444504a7faeacf89e" ;;
-    libyuv)   echo "aa6cedb39c87910b4c28e5c71c2121fc45fd234b" ;;
+    libyuv)   echo "3883727f99e069481e9324d22b2912ad0d25e619" ;;  # 2026-12-10: old pin no longer upstream (moving ref); current main HEAD
     zimg)     echo "e5b0de6bebbcbc66732ed5afaafef6b2c7dfef87" ;;
     ffnvcodec) echo "c69278340ab1d5559c7d7bf0edf615dc33ddbba7" ;;
   esac
