@@ -25,6 +25,10 @@ set(XMEDIA_WARNINGS_COMMON
     -Wimplicit-fallthrough -Wformat=2
     -Werror=return-type -Werror=uninitialized -Werror=parentheses
     -Werror=narrowing -Werror=delete-non-virtual-dtor -Werror=reorder
+    # 2026-12-10：gcc 12 在 O2 下对 std::optional 的 maybe-uninitialized
+    # 误报（hls_m3u8_parser.cc 实测），会让 -Werror=uninitialized 连带把
+    # maybe 变体升级为错误；降级回警告，真实的 uninitialized 仍是错误。
+    -Wno-error=maybe-uninitialized
     -Wno-unknown-pragmas)
 set(XMEDIA_WARNINGS_STRICT
     -Wconversion -Wsign-conversion -Wold-style-cast

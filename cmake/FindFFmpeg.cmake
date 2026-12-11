@@ -116,9 +116,35 @@ foreach(_comp IN LISTS FFmpeg_FIND_COMPONENTS)
            FFmpeg_${_comp}_VERSION_MAJOR "${_vline}")
     set(FFmpeg_${_comp}_VERSION "${FFmpeg_${_comp}_VERSION_MAJOR}.x")
     add_library(FFmpeg::${_comp} UNKNOWN IMPORTED)
-    set_target_properties(FFmpeg::${_comp} PROPERTIES
-        IMPORTED_LOCATION "${FFmpeg_${_comp}_LIBRARY}"
-        INTERFACE_INCLUDE_DIRECTORIES "${FFmpeg_${_comp}_INCLUDE_DIR}")
+    # Static FFmpeg builds (setup_ffmpeg.sh) compile third-party code INTO the
+    # av* archives: libavcodec.a carries libx264.o and the zscale filter needs
+    # zimg, both of which also need libm/libstdc++ at the final link. The
+    # imported target must carry those private deps, or every static link
+    # fails with undefined x264_*/C++ symbols (measured 2026-12-10).
+    set(_ff_static_private "")
+    if(FFmpeg_${_comp}_LIBRARY MATCHES "\\.a$")
+      foreach(_ff_dep IN ITEMS x264 zimg)
+        find_library(FFmpeg_${_ff_dep}_PRIVATE_LIB
+            NAMES ${_ff_dep} lib${_ff_dep}
+            HINTS ${_xmedia_ff_hints}
+            PATH_SUFFIXES lib lib64
+            NO_DEFAULT_PATH)
+        if(FFmpeg_${_ff_dep}_PRIVATE_LIB)
+          list(APPEND _ff_static_private "${FFmpeg_${_ff_dep}_PRIVATE_LIB}")
+        endif()
+      endforeach()
+      list(APPEND _ff_static_private m stdc++ pthread dl)
+    endif()
+    if(_ff_static_private)
+      set_target_properties(FFmpeg::${_comp} PROPERTIES
+          IMPORTED_LOCATION "${FFmpeg_${_comp}_LIBRARY}"
+          INTERFACE_INCLUDE_DIRECTORIES "${FFmpeg_${_comp}_INCLUDE_DIR}"
+          INTERFACE_LINK_LIBRARIES "${_ff_static_private}")
+    else()
+      set_target_properties(FFmpeg::${_comp} PROPERTIES
+          IMPORTED_LOCATION "${FFmpeg_${_comp}_LIBRARY}"
+          INTERFACE_INCLUDE_DIRECTORIES "${FFmpeg_${_comp}_INCLUDE_DIR}")
+    endif()
     mark_as_advanced(FFmpeg_${_comp}_INCLUDE_DIR FFmpeg_${_comp}_LIBRARY)
   endif()
 endforeach()

@@ -178,7 +178,7 @@ dep_tag() {
 dep_commit() {
   case "$1" in
     openssl)  echo "c523121f902fde2929909dc7f76b13ceb4961efe" ;;
-    x264)     echo "b35605ace3ddf7c1a5d67a2eb553f034aef41d55" ;;
+    x264)     echo "31e19f92f00c7003fa115047ce50978bc98c3a0d" ;;
     fdk-aac)  echo "801f67f671929311e0c9952c5f92d6e147c7b003" ;;
     opus)     echo "ddbe48383984d56acd9e1ab6a090c54ca6b735a6" ;;
     librtmp)  echo "138fdb258d9fc26f1843fd1b891180416c9dc575" ;;
@@ -561,6 +561,10 @@ host_encoder_flags() {
 # here means rtmp:// works out of the box. SRT is the exception: libsrt is an
 # external dependency, so it stays opt-in via XMEDIA_FFMPEG_DEPS="srt".
 configure_flags() {
+  # 2026-12-10：+png 解码器、pad/overlay 滤镜——直播预设的 letterbox pad、
+  # 图片水印 overlay（text 水印在浏览器渲染成 PNG，经 filter_inputs 传入）在
+  # 精简白名单下会以 filter_complex init failed 失败（实测 2026-12-10）。
+  # 注意：下方 FLAGS heredoc 内不能写注释行，会被 configure 当作选项。
   cat <<FLAGS
 --prefix="${PREFIX}"
 --disable-programs
@@ -572,6 +576,8 @@ configure_flags() {
 --disable-postproc
 --disable-everything
 --enable-network
+--extra-libs=-lstdc++
+--extra-libs=-lm
 --enable-protocol=file,http,https,tcp,httpproxy,crypto,rtmp,rtmps
 --enable-protocol=rtmp,rtmps,rtmpt,rtmpts,udp,rtp
 --enable-demuxer=mov,matroska,mpegts,flv,mp3,wav,ogg,aac,h264,hevc,avi,mpegps,hls,flv,rtsp,gif
@@ -580,15 +586,18 @@ configure_flags() {
 --enable-decoder=srt,ass,webvtt,mov_text,subrip
 --enable-decoder=mjpeg
 --enable-decoder=gif,prores
+--enable-decoder=png
 --enable-encoder=mjpeg
 --enable-encoder=aac
 --enable-encoder=gif,prores_ks,pcm_s16le
 --enable-decoder=pcm_s16le
+--enable-decoder=png
 --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata
 --enable-muxer=null,mp4,matroska,adts,image2,flv
 --enable-muxer=gif,mov,webm
 --enable-filter=null,volume,aformat,anull,abuffer,abuffersink,buffer,buffersink,hflip,format
 --enable-filter=zscale,tonemap,scale,settb,setpts,trim
+--enable-filter=pad,overlay
 --enable-filter=aecho,equalizer,anlmdn,asetrate,aresample,atempo
 --enable-avfilter
 --enable-libzimg
