@@ -360,7 +360,7 @@ bool VideoConverter::ConvertSws(const AVFrame& src, uint8_t* const dst_data[4],
                              0, 1 << 16, 1 << 16);
   }
   return sws_scale(sws_.get(), src.data, src.linesize, 0, src.height, dst_data,
-                   dst_linesize) == src.height;
+                   dst_linesize) == dst_h_;
 }
 
 }  // namespace xmedia::media::ffmpeg

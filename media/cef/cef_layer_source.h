@@ -83,6 +83,8 @@ class XMEDIA_MEDIA_EXPORT CefLayerSource {
   bool Start(const Config& config);
   // Closes the browser and shuts the runtime down; the pump thread joins.
   void Stop();
+  // Navigates the live OSR browser without shutting down CEF.
+  bool LoadUrl(const std::string& url);
 
   // The scene consumes this: EnsureLayer/Sync on the GL thread.
   GlLayerSource* source();

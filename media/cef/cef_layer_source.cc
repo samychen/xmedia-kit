@@ -290,6 +290,14 @@ void CefLayerSource::Stop() {
   // impl_ 保留到析构：宿主 Stop 后仍可读 elements()（无并发）。
 }
 
+bool CefLayerSource::LoadUrl(const std::string& url) {
+  if (!impl_ || !impl_->running.load() || !impl_->browser) {
+    return false;
+  }
+  impl_->runtime.LoadUrl(impl_->browser, url);
+  return true;
+}
+
 GlLayerSource* CefLayerSource::source() {
   return impl_ ? impl_->source.get() : nullptr;
 }
