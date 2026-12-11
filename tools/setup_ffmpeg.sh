@@ -178,7 +178,7 @@ dep_tag() {
 dep_commit() {
   case "$1" in
     openssl)  echo "c523121f902fde2929909dc7f76b13ceb4961efe" ;;
-    x264)     echo "31e19f92f00c7003fa115047ce50978bc98c3a0d" ;;
+    x264)     echo "b35605ace3ddf7c1a5d67a2eb553f034aef41d55" ;;
     fdk-aac)  echo "801f67f671929311e0c9952c5f92d6e147c7b003" ;;
     opus)     echo "ddbe48383984d56acd9e1ab6a090c54ca6b735a6" ;;
     librtmp)  echo "138fdb258d9fc26f1843fd1b891180416c9dc575" ;;
@@ -597,7 +597,7 @@ configure_flags() {
 --enable-muxer=gif,mov,webm
 --enable-filter=null,volume,aformat,anull,abuffer,abuffersink,buffer,buffersink,hflip,format
 --enable-filter=zscale,tonemap,scale,settb,setpts,trim
---enable-filter=pad,overlay
+--enable-filter=pad,overlay,fps,colorchannelmixer
 --enable-filter=aecho,equalizer,anlmdn,asetrate,aresample,atempo
 --enable-avfilter
 --enable-libzimg
