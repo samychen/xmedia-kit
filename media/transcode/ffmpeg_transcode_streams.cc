@@ -104,6 +104,7 @@ base::scoped_refptr<VideoFrame> AvFrameToVideoFrame(AVFrame* frame, int width,
   }
 
   const AVPixelFormat src_format = static_cast<AVPixelFormat>(frame->format);
+  const AVPixelFormat src_format = static_cast<AVPixelFormat>(frame->format);
   // Fast-path plain 8-bit I420; 10-bit and packed/semi-planar formats (e.g.
   // NV12) go through VideoConverter to avoid stride/plane corruption.
   if (src_format == AV_PIX_FMT_YUV420P) {

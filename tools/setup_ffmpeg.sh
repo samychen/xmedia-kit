@@ -571,7 +571,6 @@ configure_flags() {
 --disable-doc
 --disable-debug
 --disable-autodetect
---disable-x86asm
 --disable-avdevice
 --disable-postproc
 --disable-everything
