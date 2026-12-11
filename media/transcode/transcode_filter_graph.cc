@@ -390,7 +390,6 @@ bool TranscodeFilterGraph::PushMainFrame(AVFrame* frame) {
   if (!ctx_ || ctx_->srcs.empty() || !ctx_->srcs[0] || !frame) {
     return false;
   }
-  AVFrame* input = frame;
   if (frame->format != ctx_->in_pix_fmt || frame->width != ctx_->in_w ||
       frame->height != ctx_->in_h) {
     const auto src_fmt = static_cast<AVPixelFormat>(frame->format);
