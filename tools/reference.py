@@ -3,10 +3,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-"""参考视频 → 同节奏 spec 骨架（Studio app reference-video 的本地弱化版）。
+"""参考视频 → 同节奏 spec 骨架（本地离线版）。
 
-HF 的 reference-video 用云视频理解"读片复刻"（自动复制剪辑/字幕/特效，
-依赖 HeyGen Pro credits）。本模块是**纯本地弱化版**，只做三件确定性的事：
+本模块不依赖云端视频理解或外部计费服务，纯本地确定性完成三件事：
 
   1. ffmpeg 场景检测把参考视频切成镜头（shots）——保留原片的剪辑节奏；
   2. 每镜抽一帧缩略图，生成逐镜对照表（shots.json）；

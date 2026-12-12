@@ -78,7 +78,7 @@ data-duration 窗口）。实测产出：镂空描边字/反转强调拍/左对�
 
 - **gate 脚本**：`python3 skills/launch/scripts/gate.py <项目目录>`——
   validate 0 errors + storyboard 完整性 + 无占位残留 + 音轨存在
-  （或显式静音）。FAIL 行格式对齐 HF：`FAIL <rule>: <what and where>`。
+  （或显式静音）。FAIL 行格式：`FAIL <rule>: <what and where>`。
 - **look**：`/api/sb-frames`（或 `xmedia.py render` 抽帧）自己看每镜
   真实帧——占位文字/黑块/溢出都要在回复里指出。
 - **reply**：平实的话——成片说了什么、多长、哪些是占位、哪些默认被

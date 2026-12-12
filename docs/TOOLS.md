@@ -360,7 +360,7 @@ studio.py（浏览器编排）
 | `digital_human.py` | 300+ | 数字人 Provider（SadTalker 离线 / Mock）、人物库、参数校验、缓存与生成 | `studio /api/digital-human/*` |
 | `asr.py` | 431 | 语音 → 分段字幕。whisper.cpp / faster-whisper 可插拔（`auto` 链合并两份失败原因），SRT/VTT 零依赖降级 | `xmedia asr/import`、`studio /api/asr` |
 | `importer.py` | 252 | 素材目录/单文件 → spec。ffprobe 实长、确定性排序、ASR 字幕按累计起点偏移、可选片尾卡 | `xmedia import`、`studio /api/import` |
-| `reference.py` | 240 | 参考视频 → 同节奏 spec 骨架（HF reference-video 本地弱化版）：ffmpeg 场景检测切镜头、逐镜缩略图对照表、可选 --asr 全局字幕段 | `xmedia reference` |
+| `reference.py` | 240 | 参考视频 → 同节奏 spec 骨架（本地离线版）：ffmpeg 场景检测切镜头、逐镜缩略图对照表、可选 --asr 全局字幕段 | `xmedia reference` |
 | `agent.py` | 353 | 自然语言 → spec 变更（12 条中英规则 + 可选 LLM 代理）。**路径抽取有形态校验**，抽不到时回引导而不是报错 | `xmedia agent`、`studio /api/agent`、MCP |
 | `xmedia_mcp.py` | 266 | stdio JSON-RPC 2.0 MCP server，11 个 tool。`import/asr/compose/validate/help` 不依赖 8120 常驻服务 | Claude/Cursor 等 MCP 客户端 |
 | `studio_ui.html` | 2746 | Studio 前端单文件（三栏 + 五轨 NLE 时间轴 + Inspector + Ask AI + 导入面板） | `studio` 每请求读盘 |
