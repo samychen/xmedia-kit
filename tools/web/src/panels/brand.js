@@ -408,7 +408,7 @@ function renderDetail(view, b) {
     view.appendChild(rl);
   }
 
-  /* Context：其余字段一行表 + capture 证据行（HF 的
+  /* Context：其余字段一行表 + capture 证据行（
      "Read from bilibili.com · 10 colors · 5 text styles · 54 files"） */
   view.appendChild(sectionTitle("上下文"));
   var ctx = document.createElement("div");

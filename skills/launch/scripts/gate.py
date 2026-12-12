@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 The xmedia-kit Authors. All rights reserved.
-# launch skill 的 gate：底线检查，格式对齐 HF（FAIL <rule>: <what>，
+# launch skill 的 gate：底线检查，标准输出格式（FAIL <rule>: <what>，
 # 末行 RESULT: PASS/FAIL，失败 exit 非零）。
 # 用法：python3 skills/launch/scripts/gate.py <项目目录>
 import json

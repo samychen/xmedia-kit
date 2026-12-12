@@ -3,7 +3,7 @@ import { log, $ } from "../shared/dom.js";
 import { fps } from "../shared/time.js";
 import { persistRecompose } from "./status.js";
 
-/* ---------------- 导出面板（对齐 HF Export） ---------------- */
+/* ---------------- 导出面板（Export） ---------------- */
 export var expJob = -1, expPolling = false;
 function handleBakeDone(j) {
   expSetBusy(false);

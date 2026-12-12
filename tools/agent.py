@@ -1048,11 +1048,11 @@ def handle(message, spec, spec_dir="", context=None, history=None,
                    action="digital_human", args=args,
                    suggestions=["换一个数字人", "把台词改短一点", "给数字人加字幕"])
 
-    # 0. Launch 向导引导（对齐 HF first-video 的四段式卡片）：CLI 落地，
+    # 0. Launch 向导引导（四段式发布视频卡片）：CLI 落地，
     #    聊天内给模板让用户复制填写。
     if re.search(r"launch|四段|hook.*proof|发布视频向导", msg, re.I):
         return out(
-            "四段式 launch 向导（对齐 HF first-video：Hook → Proof → "
+            "四段式 launch 向导（Hook → Proof → "
             "Turn → CTA）。复制下面命令填写后运行，然后在 Studio 打开：\n\n"
             "python3 tools/xmedia.py launch \\\n"
             "  --hook \"一句话钩子\" \\\n"
@@ -1528,7 +1528,7 @@ def handle(message, spec, spec_dir="", context=None, history=None,
             suggestions=["换成 editorial-stone 风格", "全部转场改成 wipe", "改成竖屏 9:16", "生成旁白"],
         )
 
-    # 8k. Framey 式宽泛意图方向卡片（选项先于开放式追问）
+    # 8k. 宽泛意图方向卡片（选项先于开放式追问）
     has_llm_early = bool((llm_config or {}).get("endpoint") or
                          os.environ.get("XMEDIA_LLM_ENDPOINT", "").strip())
     if not has_llm_early and re.search(

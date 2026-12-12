@@ -580,7 +580,7 @@ def cmd_storyboard(args):
     """叙事计划（Storyboard）→ spec：HF Storyboard 工作流的本地版。
 
     Arc = 商业叙事的节拍骨架（每帧带 type/persuasion/beat 词汇）；
-    --message/--audience/--mood 是 HF 的叙事计划四要素之三（第四个是
+    --message/--audience/--mood 是叙事计划四要素之三（第四个是
     Arc 本身）。产出的 spec.storyboard 段供 Studio 分镜面板显示叙事
     徽标、供 agent 模式读方向块纪律（两色/breather/负面清单）。
     """
@@ -590,7 +590,7 @@ def cmd_storyboard(args):
         for a in storyboard.arcs():
             print(f"  {a['id']:<17} {a['frames']} 帧  {a['label']}")
         print("  要素：--message 一句话论点 / --audience 受众 / --mood "
-              "音乐能量（HF 叙事计划四要素，第四个是 Arc 本身）")
+              "音乐能量（叙事计划四要素，第四个是 Arc 本身）")
         return
     if args.arc not in storyboard.ARCS:
         print(f"xmedia: 未知 Arc「{args.arc}」（storyboard list 查看全部）",
@@ -818,7 +818,7 @@ def cmd_brand(args):
         return
     if args.action == "save":
         os.makedirs(d, exist_ok=True)
-        # v2 结构（对齐 HF brand kit：colors with roles / ink / fonts
+        # v2 结构（brand kit：colors with roles / ink / fonts
         # with weight / rules Do's-Don'ts）；v1 兼容字段（palette/
         # text_color）同时保留给旧读取方。
         palette = [args.palette1 or "#1a1a2e",
@@ -1102,7 +1102,7 @@ def _brand_scan(url, shot_path=None, surfaces_dir=None, brand_name="site"):
             return None  # 近全透明不算色
         return f"#{r_:02x}{g_:02x}{b_:02x}"
 
-    # ---- CSS 变量表 → 语义色角色（v2 核心：HF 的 "color roles"）----
+    # ---- CSS 变量表 → 语义色角色（v2 核心："color roles"）----
     css_vars = {}
     for m in re.finditer(r"(--[\w-]+)\s*:\s*([^;{}]+)[;}]", hay):
         css_vars.setdefault(m.group(1).lower(), m.group(2).strip())
@@ -1472,7 +1472,7 @@ def cmd_reference(args):
 
 
 def cmd_launch(args):
-    """四段式 launch 视频 spec（对齐 HF first-video：Hook/Proof/Turn/CTA）。"""
+    """四段式 launch 视频 spec（Hook/Proof/Turn/CTA）。"""
     missing = [k for k, v in (("hook", args.hook), ("proof", args.proof),
                               ("turn", args.turn), ("cta", args.cta))
                if not v]

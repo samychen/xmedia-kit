@@ -346,7 +346,7 @@ def _resolve_design_dict(spec):
 def _design_css(spec, bg_default):
     """spec.design 段（设计系统）→ (root CSS 变量, 场景类覆盖)。
 
-    对齐 HF frame.md 设计系统层（frame-presets 的 YAML 规格）：colors
+    设计系统层（frame-presets 的 YAML 规格）：colors
     带角色、typography ramp（display/h1/stat_figure/body/label）、
     components（hairline/invert_block/kicker_pill）。场景显式 bg/color 仍优先。"""
     design = _resolve_design_dict(spec)
@@ -784,7 +784,7 @@ def gen_scene_html(scene, start_sec, idx, caption=None, registry=None,
                    str(video.get("src", "")))
         # 源内起点（片段切割产物）：后段从源视频第 video_from 秒继续。
         # data-media-start 同时被视频原生层（画面 seek）与音频混音（音轨
-        # 修剪）消费；单位与 data-start 一致（秒）——采集端按 hfScale 统一
+        # 修剪）消费；单位与 data-start 一致（秒）——采集端按 timeUnitScale 统一
         # 换算成毫秒，写毫秒会被再乘 1000。0 时不写，保证未切割的 spec
         # 产物逐字节不变。
         vfrom = float(scene.get("video_from") or 0)

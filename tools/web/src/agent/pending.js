@@ -5,7 +5,7 @@ import { impOpen } from "../panels/import.js";
 import { refresh } from "../panels/status.js";
 
 /* ---------------- Pending edits 暂存队列 ---------------- */
-/* 多次编辑攒一批一次应用（对齐 HF Pending video edits）：逐条走本地
+/* 多次编辑攒一批一次应用（Pending video edits 批量队列）：逐条走本地
    规则引擎（顺序应用、任一条失败即停并保留余项），全部结束后统一
    refresh 一次——预览/时间轴/属性面板只重组一次。 */
 export var pendingEdits = [], pendingBusy = false;

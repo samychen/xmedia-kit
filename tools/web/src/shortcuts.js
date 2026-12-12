@@ -109,7 +109,7 @@ window.addEventListener("message", function (ev) {
       d.mcStudioSelect < ((state.spec.scenes || []).length)) {
     selectScene(d.mcStudioSelect, false);
     /* 元素级画布：预览里点中的元素 → Inspector 定位对应字段并短暂
-       高亮（HF 的"点画面直接改"闭环）。字段可能不存在（类型不同/
+       高亮（"点画面直接改"闭环）。字段可能不存在（类型不同/
        自定义模板），静默忽略。 */
     var f = d.mcStudioField;
     if (f) {

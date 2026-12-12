@@ -5,13 +5,13 @@
 
 """叙事计划（Storyboard）→ spec 骨架（HF Storyboard 工作流的本地版）。
 
-HF 的 Storyboard 不是场景模板库，是**商业叙事的结构模板**：先给叙事计划
+Storyboard 不是场景模板库，是**商业叙事的结构模板**：先给叙事计划
 （Arc / 方向块 / 每帧任务），build 再逐帧落地。本模块把这套纪律落成
 确定性管线：
 
   1. Arc 库：商业视频的节拍骨架（launch / problem-solution / listicle /
      explainer / comparison），每帧带 type（商业任务）+ persuasion（修辞）
-     + beat（情绪节拍）——HF 的叙事词汇表；
+     + beat（情绪节拍）——叙事词汇表；
   2. 生成：选 Arc + message/audience/mood → spec 骨架（场景类型按帧任务
      映射、文案占位按 message 推导）+ spec.storyboard 段（Studio 分镜
      面板显示叙事徽标）；
@@ -29,7 +29,7 @@ import os
 import re
 
 # ---------------------------------------------------------------------------
-# Arc 商业叙事模板库：每帧 = HF 叙事词汇（type/persuasion/beat）+ 本仓库
+# Arc 商业叙事模板库：每帧 = 叙事词汇（type/persuasion/beat）+ 本仓库
 # 的场景类型映射（hook→title、benefit_highlight→stats、social_proof→quote、
 # cta→outro……）。scene 是默认场景类型，文案由生成器按帧任务推导占位。
 # ---------------------------------------------------------------------------

@@ -13,7 +13,7 @@
   #imp-panel[open] { display: block; }
   #imp-panel::backdrop { background: rgba(6, 6, 12, .62);
                          backdrop-filter: blur(5px); }
-  /* 导出面板（对齐 HF Export：质量×格式×帧率 + 后台渲染 + 取消）。
+  /* 导出面板（Export：质量×格式×帧率 + 后台渲染 + 取消）。
      show() 非模态：保持"开着导出面板仍可看预览"的既有行为。 */
   #exp-panel { position: fixed; z-index: 81; left: 50%; top: 50%;
                transform: translate(-50%, -50%); width: 400px; margin: 0;

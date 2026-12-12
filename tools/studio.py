@@ -1105,7 +1105,7 @@ class StudioServer:
         # contract_path 为 None = Home 模式（项目管理页起步，点开项目时
         # 经 open_project 重绑）。
         # home=True（--home 启动）：`/` 永远是项目管理页（稳定启动器，
-        # 对齐 HF 的 Home 语义）；项目编辑只在 /project/<name>。
+        # 保持 Home 项目管理语义）；项目编辑只在 /project/<name>。
         self.home_mode = home
         self.contract_path = (os.path.abspath(contract_path)
                               if contract_path else None)
@@ -1574,7 +1574,7 @@ class StudioServer:
             total = parse_total(self.current_html, parse_scenes(self.current_html))
             stem = self.spec_path and os.path.splitext(
                 os.path.basename(self.spec_path))[0].replace(".narrated", "") or "out"
-            # 产物命名对齐 HF Export：<项目> <日期 时间>.<ext>
+            # 产物默认命名：<项目> <日期 时间>.<ext>
             stamp = time.strftime("%Y-%m-%d %H.%M")
             out = os.path.join(os.path.dirname(self.contract_path),
                                f"{stem} {stamp}.{fmt}")
@@ -1716,7 +1716,7 @@ class StudioServer:
     }
 
     def _ensure_arc_previews(self):
-        """Arc 示例真帧（Home「做个东西」宫格的真实画面墙，对齐 HF
+        """Arc 示例真帧（Home「做个东西」宫格的真实画面墙，参考
         first-cut 的 survey tiles）。两级来源：
         1) 复用现有项目已验证的分镜帧（thumbs/sb/s*.jpg——分镜管线
            长期稳定，零烘焙成本）；
@@ -4880,7 +4880,7 @@ def make_handler(server_ref):
 def home_html(projects):
     """Home 页（项目管理）：Make Something 三步向导 + 项目卡片网格。
 
-    对齐 HF first-cut 的「What do you want to make? → A bit about you →
+    引导式创建流「What do you want to make? → A bit about you →
     合成首剪」形态：类型宫格选叙事 Arc → 一句话 brief（受众/语气可选）
     → 品牌 kit 可选 → /api/project/create 一键建项目跳编辑器。
     独立小页面（不进 web 构建），风格对齐 studio tokens。"""

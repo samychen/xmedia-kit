@@ -147,7 +147,7 @@ function fmtElapsed(ms) {
   return Math.floor(s / 60) + "m " + (s % 60) + "s";
 }
 
-/* 执行轨迹（对齐 Qoder/HF 的 agent 流式）：运行头 + 可滚动的时间线步骤 +
+/* 执行轨迹（agent 流式过程展示）：运行头 + 可滚动的时间线步骤 +
    流式输出原文。生成结束后默认折叠，点运行头可展开回看整个过程。 */
 var traceCollapsed = new WeakMap();   // el → 用户显式折叠状态
 var traceScroll = new WeakMap();      // el → {top, atBottom}
@@ -329,7 +329,7 @@ function renderBotBubble(el, opts) {
   el.className = "ask-msg bot " + (opts.err ? "err" : "ok");
   if (opts.streaming) el.classList.add("streaming");
   if (opts.streaming) {
-    // 对齐 Qoder/HF 的 agent 流式：运行头 + 可滚动过程区（步骤 + 流式输出），
+    // agent 流式过程展示：运行头 + 可滚动过程区（步骤 + 流式输出），
     // 不渲染逐帧变化的回复气泡。
     renderTrace(el, opts, false);
     if (!opts.steps || !opts.steps.length) {

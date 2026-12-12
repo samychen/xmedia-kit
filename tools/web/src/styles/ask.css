@@ -1,5 +1,5 @@
   /* ---------- Ask AI（自然语言 → spec → 热重组） ----------
-     chat 主界面化：面板常驻左栏第一面板（HF 的 chat 左栏形态），
+     chat 主界面化：面板常驻左栏第一面板（常驻对话左栏形态），
      不再是右下浮动——入口 = 左栏「对话」tab。 */
   #chat-panel { display: none; flex-direction: column; overflow: hidden; }
   #ask-panel { display: flex; flex-direction: column; flex: 1;
@@ -63,7 +63,7 @@
                       border-radius: 14px; background: var(--panel2);
                       color: var(--dim); border: 1px solid var(--line); }
   #ask-quick button:hover { color: var(--ink); border-color: var(--acc); }
-  /* Pending edits 暂存条：多次编辑攒一批一次应用（对齐 HF 的
+  /* Pending edits 暂存条：多次编辑攒一批一次应用（
      Pending video edits——单发会打断 agent 编辑节奏）。 */
   #ask-pending { flex: none; display: none; flex-direction: column;
                  border-top: 1px solid var(--line);
@@ -108,7 +108,7 @@
   #ask-send:disabled { opacity: .45; cursor: default; }
   #btn-import svg { vertical-align: -2px; margin-right: 3px; }
 
-  /* agent job 流式（对齐 Qoder/HF 的 agent 轨迹）：运行头显示已执行时长，
+  /* agent job 流式（agent 执行轨迹）：运行头显示已执行时长，
      步骤走时间线图标列；运行中最后一步附一行 tail 详情。宽度固定、行高
      固定，详情限 2 行，避免气泡反复重排导致宽高抖动。 */
   .ask-msg.streaming { border-color: var(--acc); }

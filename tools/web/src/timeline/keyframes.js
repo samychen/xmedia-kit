@@ -1,7 +1,7 @@
 /* 关键帧编辑器（GSAP 数据契约）。
  *
  * 数据源是 spec.scenes[i].keyframes：{percentage, properties, ease?}[]，
- * 与 HF 的 GsapPercentageKeyframe 同形。本模块只改 spec JSON 并触发
+ * 采用百分比关键帧结构（GsapPercentageKeyframe）。本模块只改 spec JSON 并触发
  * recompose()——渲染仍走 xmedia-kit 原有 compose → bake 管线。
  *
  * 之所以是独立模块而不是 inspector.js 的分片：studio_ui.html 是确定性
