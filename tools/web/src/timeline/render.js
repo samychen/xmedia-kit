@@ -19,6 +19,13 @@ import {
 /*  lane 尾部留白：容纳轨尾「+ 新增场景」按钮，fit 时不产生横向滚动。 */
 var TL_TAIL = 26;
 
+/* 轨道画布宽度始终至少铺满可视视口，避免短项目或缩小时右侧出现大块空白断层。 */
+function timelineLaneWidth(totalSec) {
+  var tlEl = $("timeline");
+  var viewW = Math.max(220, (tlEl ? tlEl.clientWidth : 800) - HEAD_W);
+  return Math.max(viewW, Math.round(totalSec * tlPPS) + TL_TAIL);
+}
+
 function dragShield(on) {
   document.body.classList.toggle("tl-dragging", !!on);
 }
@@ -491,7 +498,7 @@ function buildSceneClip(idx, lane, tr) {
             el.style.transform = "translateX(" + (dd * tlPPS) + "px)";
           });
           var expTotal = Math.max(total, total + dd);
-          var expCw = Math.max(220, Math.round(expTotal * tlPPS));
+          var expCw = timelineLaneWidth(expTotal);
           if (gridEl) gridEl.style.width = (HEAD_W + expCw) + "px";
           if (rulerEl) rulerEl.style.width = expCw + "px";
           laneEls.forEach(function (ln) { ln.style.width = expCw + "px"; });
@@ -511,7 +518,7 @@ function buildSceneClip(idx, lane, tr) {
         b.style.width = w + "px";
         if (durLabel) durLabel.textContent = d0.toFixed(2) + "s";
         downstream.forEach(function (el) { el.style.transform = ""; });
-        var baseCw = Math.max(220, Math.round(total * tlPPS));
+        var baseCw = timelineLaneWidth(total);
         if (gridEl) gridEl.style.width = (HEAD_W + baseCw) + "px";
         if (rulerEl) rulerEl.style.width = baseCw + "px";
         laneEls.forEach(function (ln) { ln.style.width = baseCw + "px"; });
@@ -692,7 +699,7 @@ function buildSceneClip(idx, lane, tr) {
     b.appendChild(trimR);
   }
 
-  // 评论角标（HF Comment 同款）：该镜留过评论即显示，点击直达 Inspector 评论编辑区
+  // 评论角标：该镜留过评论即显示，点击直达 Inspector 评论编辑区
   if (spec.comment) {
     var cmt = mk("div", "cmt-badge", "💬");
     cmt.title = "评论：" + spec.comment.slice(0, 80);
@@ -761,7 +768,7 @@ export function renderTimeline() {
     tlPPS = Math.max(12, Math.min(600, tlFitPPS));
     tlFitted = true;
   }
-  var cw = Math.max(220, Math.round(total * tlPPS) + TL_TAIL);
+  var cw = timelineLaneWidth(total);
   var grid = $("tl-grid");
   grid.style.width = (HEAD_W + cw) + "px";
   grid.replaceChildren();
@@ -781,9 +788,11 @@ export function renderTimeline() {
     if (STEPS[i] * tlPPS >= 78) { step = STEPS[i]; break; }
   }
   var minor = step / 5;
-  for (var k = 0; k * minor <= total; k++) {
+  var rulerEnd = cw / tlPPS;
+  for (var k = 0; k * minor <= rulerEnd + 1e-6; k++) {
     var x = k * minor, major = (k % 5 === 0);
-    var tk = mk("div", major ? "major" : "minor");
+    var beyond = x > total + 1e-6;
+    var tk = mk("div", (major ? "major" : "minor") + (beyond ? " beyond" : ""));
     tk.style.left = (x * tlPPS) + "px";
     if (major) tk.textContent = fmtTime(x);
     ruler.appendChild(tk);
@@ -972,6 +981,11 @@ export function renderTimeline() {
     }
   });
 
+  var endLine = mk("div", "tl-end-line");
+  endLine.style.left = (HEAD_W + total * tlPPS) + "px";
+  endLine.title = "当前合成结束位置 · " + total.toFixed(2) + "s";
+  grid.appendChild(endLine);
+
   var ph = mk("div", "", '<span class="ph-tc"></span>');
   ph.id = "playhead";
   grid.appendChild(ph);
@@ -1136,4 +1150,13 @@ export function renderTimeline() {
       if (sc) sc.scrollLeft += ev.deltaX || ev.deltaY;
     }
   }, { passive: false });
+
+  var resizeRaf = 0;
+  window.addEventListener("resize", function () {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(function () {
+      resizeRaf = 0;
+      if ($("timeline") && $("tl-grid") && state && state.spec) renderTimeline();
+    });
+  });
 })();

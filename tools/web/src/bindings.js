@@ -13,6 +13,7 @@ import { brandRender } from "./panels/brand.js";
 import { projectsRender } from "./panels/projects.js";
 import { drawInit } from "./preview/draw.js";
 import { bindRightTabs, switchRightPanel } from "./panels/layers.js";
+import { initStudioThemes } from "./themes.js";
 
 /* ---------------- 交互绑定 ---------------- */
 $("btn-play").innerHTML = ICON.play;
@@ -250,27 +251,8 @@ if (window.ResizeObserver && $("pvwrap")) {
   }).observe($("pvwrap"));
 }
 
-/* ---------- 深色 / 浅色主题一键切换（localStorage 记忆） ---------- */
-var THEME_KEY = "xmedia-studio-theme";
-function applyTheme(t) {
-  document.documentElement.dataset.theme = t;
-  var b = $("btn-theme");
-  if (b) {
-    b.textContent = t === "dark" ? "☀️" : "🌙";
-    b.title = t === "dark" ? "切换到浅色主题" : "切换到深色主题";
-    b.setAttribute("aria-label", b.title);
-  }
-}
-var savedTheme = "light";
-try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; } catch (e) { /* 隐私模式忽略 */ }
-applyTheme(savedTheme);
-if ($("btn-theme")) {
-  $("btn-theme").onclick = function () {
-    var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 忽略 */ }
-    applyTheme(next);
-  };
-}
+/* ---------- 全局多皮肤 + 插画壁纸 + 自定义背景图选择器（与 mediabase 宿主共用） ---------- */
+initStudioThemes();
 
 /* ---------- 导入网页（本地 html 文件 / 网址 → iframe 场景） ---------- */
 function webStatus(t, c) {
