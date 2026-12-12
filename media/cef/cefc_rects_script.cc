@@ -89,11 +89,11 @@ std::string MakeSeekScript(int64_t t_ms) {
              "  // 被 bake 侧粘性短路，GSAP 从此永不推进（实测：可见性切换、\n"
              "  // 画面停在初始 DOM 状态）。\n"
              "  if (!window.__mcRectsCollector) { return; }\n"
-             "  if (window.__timelines || window.__hf) {\n"
+             "  if (window.__timelines || window.__xmedia) {\n"
              "    var tt = t / 1000;\n"
-             "    if (window.__hf &&\n"
-             "        typeof window.__hf.seek === 'function') {\n"
-             "      try { window.__hf.seek(tt); } catch (e) {}\n"
+             "    if (window.__xmedia &&\n"
+             "        typeof window.__xmedia.seek === 'function') {\n"
+             "      try { window.__xmedia.seek(tt); } catch (e) {}\n"
              "    }\n"
              "    try {\n"
              "      Object.values(window.__timelines || {}).forEach("
@@ -169,10 +169,11 @@ std::string MakeSeekScript(int64_t t_ms) {
              "          }, { once: true });\n"
              "        });\n"
              "      }));\n"
-             "      if (typeof window.__hfWaitForSeekCompletion ===\n"
+             "      if (window.__xmedia &&\n"
+             "          typeof window.__xmedia.waitForSeekCompletion ===\n"
              "          'function') {\n"
              "        Promise.all([Promise.resolve(\n"
-             "          window.__hfWaitForSeekCompletion()),\n"
+             "          window.__xmedia.waitForSeekCompletion()),\n"
              "          videoDone]).then(done, done);\n"
              "      } else { videoDone.then(done, done); }\n"
              "    }\n"
@@ -209,11 +210,11 @@ std::string MakeRectsScript() {
     var n = Number(v);
     return isFinite(n) ? n : null;
   }
-  // 时间属性单位归一：HF 契约页的 data-start/duration 等是秒；旧契约页
+  // 时间属性单位归一：秒制契约页的 data-start/duration 等是秒；旧契约页
   // 已是毫秒。判定优先级：根元素 data-time-unit="s"（页面显式声明，
   // DOM 确定性——注入竞态下注册表可能尚未填充）→ __timelines 注册表
-  // 存在（手写 HF 页兜底）→ 毫秒。采集端统一出毫秒，消费端不再各自换算。
-  function hfScale() {
+  // 存在（手写秒制页兜底）→ 毫秒。采集端统一出毫秒，消费端不再各自换算。
+  function timeUnitScale() {
     try {
       var root = document.querySelector('[data-composition-id]');
       if (root && root.getAttribute('data-time-unit') === 's') {
@@ -294,7 +295,7 @@ std::string MakeRectsScript() {
           w: Math.round(r.width * 100) / 100,
           h: Math.round(r.height * 100) / 100
         };
-        var TS = hfScale();
+        var TS = timeUnitScale();
         var s = num(el.getAttribute('data-start'));
         if (s !== null) { o.start = Math.max(0, Math.round(s * TS)); }
         var d = num(el.getAttribute('data-duration'));
@@ -373,7 +374,7 @@ std::string MakeRectsScript() {
   // start 前透出）。visibility 而非 display：保留布局，rect 元数据稳定。
   window.__mcApplyTimeline = function(tMs) {
     var t = Math.max(0, Number(tMs) || 0);
-    var TS = hfScale();
+    var TS = timeUnitScale();
     var els = document.querySelectorAll(SEL);
     for (var i = 0; i < els.length; i++) {
       var el = els[i];

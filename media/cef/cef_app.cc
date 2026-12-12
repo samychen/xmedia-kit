@@ -157,11 +157,10 @@ void MediaCefApp::OnScheduleMessagePumpWork(int64_t delay_ms) {
   CefArmExternalMessagePump(delay_ms);
 }
 
-// 页内 runtime（vendor：assets/vendor/runtime.iife.js，Apache 2.0）：GSAP
-// 时间线接线 + seek 确定性驱动。编译期内嵌——渲染进程 OnContextCreated 时
-// 在页面脚本前注入（evaluateOnNewDocument 等价物）。
+// 自研轻量合成运行时（window.__xmedia）：提供变量读取、嵌套合成挂载与
+// GSAP 时间线确定性 seek。渲染进程 OnContextCreated 时先于页面脚本注入。
 const char kCompositionRuntime[] =
-#include "media/cef/composition_runtime.inc"
+#include "media/cef/xmedia_composition_runtime.inc"
     ;
 
 void MediaCefApp::OnWebKitInitialized() {
@@ -176,12 +175,9 @@ void MediaCefApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
   if (renderer_router_) {
     renderer_router_->OnContextCreated(browser, frame, context);
   }
-  // 原版契约：runtime 先于页面脚本执行（它接线 data-*
-  // 声明与 GSAP 时间线）。门控：仅 HF 契约页注入（runtime 接管 .clip
-  // 可见性，非 HF 页的元数据采集会失效——smoke 页实测）。开关由浏览器
-  // 进程 OnBeforeCommandLineProcessing 传播到渲染子进程命令行。
+  // 自研合成运行时按需先于页面脚本注入，提供 window.__xmedia 能力。
   auto global_cmd = CefCommandLine::GetGlobalCommandLine();
-  if (global_cmd->HasSwitch("xmedia-hf-runtime") &&
+  if (global_cmd->HasSwitch("xmedia-composition-runtime") &&
       frame && frame->IsMain()) {
     frame->ExecuteJavaScript(kCompositionRuntime, frame->GetURL(), 0);
   }

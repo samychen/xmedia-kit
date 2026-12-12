@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 原版契约测试页（对齐 dist/templates/blank 模板结构）：
+<!-- 声明式合成契约测试页：
      合成根 data-composition-id + clip data-start/duration/track-index +
      页面自建 paused GSAP 时间线注册进 window.__timelines（真实 seek 契约）。
      动画：data-box 从画布左侧 (x=0) 匀速移动到 x=400px（0→1s）。
@@ -47,8 +47,8 @@
     <div id="data-box" class="clip" data-start="0" data-duration="2000" data-track-index="0">box</div>
   </div>
   <script>
-    // 原版契约：paused 时间线注册进 window.__timelines，
-    // bake 的 __hf.seek(t秒) 驱动全部注册时间线到确定状态。
+    // 声明式契约：paused 时间线注册进 window.__timelines，
+    // bake 的 __xmedia.seek(t秒) 驱动全部注册时间线到确定状态。
     window.__timelines = window.__timelines || {};
     const tl = gsap.timeline({ paused: true });
     tl.to("#data-box", { x: 400, duration: 1, ease: "none" }, 0);
