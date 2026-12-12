@@ -34,8 +34,8 @@
   #pvframe { position: absolute; top: 0; left: 0; transform-origin: top left;
              background: #000; overflow: hidden; border-radius: 12px;
              box-shadow: 0 20px 70px rgba(0, 0, 0, .8),
-                         0 0 0 1px rgba(60, 230, 172, .22),
-                         0 0 30px rgba(60, 230, 172, .08); }
+                         0 0 0 1px rgba(99, 140, 255, .22),
+                         0 0 30px rgba(99, 140, 255, .08); }
   #pvframe iframe { display: block; border: 0; background: #000; }
   #pvframe .overlay { position: absolute; inset: 0; pointer-events: none;
                       display: none; }

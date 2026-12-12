@@ -13,8 +13,8 @@
                transform: translateY(-1px); }
   .btn.acc { background: linear-gradient(135deg, var(--acc), var(--acc2));
              border: 0; color: #06231a; font-weight: 650;
-             box-shadow: 0 4px 14px rgba(60, 230, 172, .28); }
-  .btn.acc:hover { box-shadow: 0 6px 20px rgba(60, 230, 172, .45); }
+             box-shadow: 0 4px 14px rgba(99, 140, 255, .28); }
+  .btn.acc:hover { box-shadow: 0 6px 20px rgba(99, 140, 255, .45); }
   .btn:disabled { opacity: .4; cursor: default; transform: none; }
   .btn.on { border-color: var(--acc); color: var(--acc-ink);
             background: var(--acc-14); }

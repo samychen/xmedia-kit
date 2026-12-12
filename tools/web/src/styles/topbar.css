@@ -36,7 +36,7 @@
   white-space: nowrap; }
 .btn.export { background: linear-gradient(135deg, var(--acc), var(--cyan));
   color: #06231a; font-weight: 700; border: 0; padding: 7px 18px;
-  border-radius: var(--pill); box-shadow: 0 4px 16px rgba(60, 230, 172, .3); }
+  border-radius: var(--pill); box-shadow: 0 4px 16px rgba(99, 140, 255, .3); }
 .btn.export:hover { filter: brightness(1.08); }
 
 /* 项目名行内编辑输入框（HF 铅笔同款交互） */
