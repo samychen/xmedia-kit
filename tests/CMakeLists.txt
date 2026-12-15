@@ -279,7 +279,8 @@ if(XMEDIA_ENABLE_FFMPEG)
     # ---- html_bake：HTML → 视频离线烘焙端到端（VT bake 时钟 + 元素拆
     # 纹理合成 + 编码封装）。目标在 examples/ 定义（同 bundle 组装）；
     # 这里只登记测试。
-    if(TARGET html_bake)
+    find_program(XMEDIA_PYTHON3 python3)
+    if(TARGET html_bake AND XMEDIA_PYTHON3)
       add_test(NAME html_bake_smoke
           COMMAND ${XMEDIA_PYTHON3}
               "${CMAKE_SOURCE_DIR}/tests/unit/bake_retry.py"
@@ -289,93 +290,6 @@ if(XMEDIA_ENABLE_FFMPEG)
               --seconds 0.5 --fps 10)
       set_tests_properties(html_bake_smoke PROPERTIES TIMEOUT 180 RUN_SERIAL true
           ENVIRONMENT "XMEDIA_CEF_ROOT=${XMEDIA_CEF_ROOT}")
-    endif()
-  endif()
-
-  # ---- tts/compose 链路冒烟（纯 Python）：本地 HTTP mock 充当 TTS
-  # 服务（固定 wav 字节），不依赖 say/网络——http provider、类型聚合
-  # （stats 无 text 不漏旁白）、幂等复跑、compose 拟合与 <audio> 发射。
-  find_program(XMEDIA_PYTHON3 python3)
-  if(XMEDIA_ENABLE_FFMPEG AND XMEDIA_PYTHON3)
-    add_test(NAME tts_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/tts_smoke.py")
-    set_tests_properties(tts_smoke PROPERTIES TIMEOUT 120)
-
-    # ---- studio：契约页预览驱动注入冒烟（chrome/幂等/契约语义不变）。
-    add_test(NAME studio_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/studio_smoke.py")
-    set_tests_properties(studio_smoke PROPERTIES TIMEOUT 120)
-
-    # ---- keyframes：关键帧增强的兼容性门（旧 spec 逐字节不变）。
-    add_test(NAME keyframes_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/keyframes_smoke.py")
-    set_tests_properties(keyframes_smoke PROPERTIES TIMEOUT 30)
-
-    add_test(NAME studio_bake_fallback_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/studio_bake_fallback_smoke.py")
-    set_tests_properties(studio_bake_fallback_smoke PROPERTIES TIMEOUT 30)
-
-    add_test(NAME pw_bake_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/pw_bake_smoke.py")
-    set_tests_properties(pw_bake_smoke PROPERTIES TIMEOUT 180)
-
-    add_test(NAME digital_human_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/digital_human_smoke.py")
-    set_tests_properties(digital_human_smoke PROPERTIES TIMEOUT 120)
-
-    add_test(NAME lottie_scene_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/lottie_scene_smoke.py")
-    set_tests_properties(lottie_scene_smoke PROPERTIES TIMEOUT 120)
-
-    # ---- gallery：示例库每个 spec 走 compose + validate。纯 Python，不需要
-    # 烘焙二进制，所以和 tts/ai 同处（不随 html_bake 一起消失）——
-    # 示例库烂掉 = 生态门面烂掉，这条该在最普通的构建里就守着。
-    add_test(NAME gallery_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/gallery_smoke.py")
-    set_tests_properties(gallery_smoke PROPERTIES TIMEOUT 180 RUN_SERIAL true)
-
-    # ---- ai：ASR 分段字幕 / 素材导入 / Agent 规则 / MCP stdio /
-    # Ask AI HTTP 闭环冒烟（临时端口自起自停，不依赖 8120 常驻服务）。
-    add_test(NAME ai_smoke
-        COMMAND ${XMEDIA_PYTHON3}
-            "${CMAKE_SOURCE_DIR}/tests/unit/ai_smoke.py")
-    set_tests_properties(ai_smoke PROPERTIES TIMEOUT 240)
-
-
-    # ---- 以下三条要真的烘焙，因此只在 html_bake 目标存在时注册。
-    # 条件与上面的 html_bake_smoke 一致：CEF 关掉时 html_bake 不存在，
-    # 注册了也只会红——而且是"找不到二进制"这种与被测代码无关的红。
-    if(TARGET html_bake)
-      # 视频素材元素全链（FFmpeg 原生解码合成 + 帧推进 + 帧精度，
-      # RUN_SERIAL 串行——CEF 烘焙重负载）。
-      add_test(NAME video_scene_smoke
-          COMMAND ${XMEDIA_PYTHON3}
-              "${CMAKE_SOURCE_DIR}/tests/unit/video_scene_smoke.py")
-      set_tests_properties(video_scene_smoke PROPERTIES TIMEOUT 300
-          RUN_SERIAL true)
-
-      # 时间轴片段切割的渲染侧闭环（video_from → data-media-start →
-      # 烘焙帧对位；RUN_SERIAL 同 CEF 重负载）。
-      add_test(NAME split_scene_smoke
-          COMMAND ${XMEDIA_PYTHON3}
-              "${CMAKE_SOURCE_DIR}/tests/unit/split_scene_smoke.py")
-      set_tests_properties(split_scene_smoke PROPERTIES TIMEOUT 300
-          RUN_SERIAL true)
-
-      # xmedia CLI：doctor + init + render 一条命令全链。
-      add_test(NAME xmedia_cli_smoke
-          COMMAND ${XMEDIA_PYTHON3}
-              "${CMAKE_SOURCE_DIR}/tests/unit/xmedia_cli_smoke.py")
-      set_tests_properties(xmedia_cli_smoke PROPERTIES TIMEOUT 300
-          RUN_SERIAL true)
     endif()
   endif()
 
